@@ -5,6 +5,7 @@ import {
   doc,
   onSnapshot,
   updateDoc,
+  setDoc,
   addDoc,
   serverTimestamp,
   getDocs,
@@ -12,7 +13,7 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import { Ariza, AppConfig, PlantSettings, Intervention } from './types';
+import { Ariza, AppConfig, PlantSettings, Intervention, BakimOp } from './types';
 
 // Skill error handling format
 export enum OperationType {
@@ -143,7 +144,17 @@ function mapDocToAriza(id: string, data: any): Ariza {
       data.notlar ||
       data.talep ||
       '',
-    userName: data.userName || data.kullanici || data['operatör'] || '',
+    userName:
+      data.userName ||
+      data.createdBy ||
+      data.reportedBy ||
+      data.openedBy ||
+      data.arizaAcan ||
+      data.bildiren ||
+      data.kullaniciAdi ||
+      data.kullanici ||
+      data['operatör'] ||
+      '',
     photoUrl: data.photoUrl || '',
     photoUploadStatus: data.photoUploadStatus || '',
     partsChanged: data.partsChanged || '',
@@ -291,6 +302,109 @@ export function subscribeToConfig(onData: (config: AppConfig) => void) {
       handleFirestoreError(error, OperationType.GET, 'settings/config');
     }
   );
+}
+
+function mapDocToBakimOp(id: string, data: any): BakimOp {
+  return {
+    id,
+    name: (data.name || data.ad || '').trim(),
+    discipline: (data.discipline || data.disiplin || '').trim(),
+    role: (data.role || data.rol || 'operator').trim(),
+    photoUrl: data.photoUrl || null,
+    activeFaultId: data.activeFaultId || null,
+    activeFaultMachine: data.activeFaultMachine || null,
+    activeJobKind: data.activeJobKind || null,
+    activeRole: data.activeRole || null,
+    updatedAt: data.updatedAt || null,
+  };
+}
+
+/**
+ * Subscribe to 'bakimOplari' collection in real time (Elektrik / Mekanik / Admin & aktif müdahale durumu)
+ */
+export function subscribeToBakimOplari(
+  onData: (ops: BakimOp[]) => void,
+  onError?: (err: any) => void
+): () => void {
+  let isDisposed = false;
+  let activeUnsub: (() => void) | null = null;
+  let reconnectTimer: any = null;
+
+  function connect() {
+    if (isDisposed) return;
+    try {
+      const colRef = collection(db, 'bakimOplari');
+      activeUnsub = onSnapshot(
+        colRef,
+        (snapshot) => {
+          if (isDisposed) return;
+          const items: BakimOp[] = [];
+          snapshot.forEach((docSnap) => {
+            const op = mapDocToBakimOp(docSnap.id, docSnap.data());
+            if (op.name) {
+              items.push(op);
+            }
+          });
+          onData(items);
+        },
+        (error) => {
+          if (isDisposed) return;
+          handleFirestoreError(error, OperationType.GET, 'bakimOplari');
+          if (onError) onError(error);
+          if (activeUnsub) {
+            try {
+              activeUnsub();
+            } catch (e) {}
+            activeUnsub = null;
+          }
+          clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            connect();
+          }, 3000);
+        }
+      );
+    } catch (err) {
+      if (isDisposed) return;
+      if (onError) onError(err);
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(() => {
+        connect();
+      }, 3000);
+    }
+  }
+
+  connect();
+
+  return () => {
+    isDisposed = true;
+    clearTimeout(reconnectTimer);
+    if (activeUnsub) {
+      try {
+        activeUnsub();
+      } catch (e) {}
+    }
+  };
+}
+
+/**
+ * Direct fetch all 'bakimOplari' documents (for heartbeat & manual refresh)
+ */
+export async function fetchBakimOplariDirect(): Promise<BakimOp[]> {
+  try {
+    const colRef = collection(db, 'bakimOplari');
+    const snapshot = await getDocs(colRef);
+    const items: BakimOp[] = [];
+    snapshot.forEach((docSnap) => {
+      const op = mapDocToBakimOp(docSnap.id, docSnap.data());
+      if (op.name) {
+        items.push(op);
+      }
+    });
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'bakimOplari');
+    throw error;
+  }
 }
 
 /**

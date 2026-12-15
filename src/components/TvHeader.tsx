@@ -15,7 +15,8 @@ import {
   Play,
   Pause,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Settings
 } from 'lucide-react';
 import { getCurrentShift } from '../utils/date';
 import { soundFx } from '../utils/audio';
@@ -35,6 +36,8 @@ interface TvHeaderProps {
   onToggleAutoScroll?: () => void;
   isDevredenOpen?: boolean;
   onToggleDevreden?: () => void;
+  isSettingsOpen?: boolean;
+  onToggleSettings?: () => void;
 }
 
 export const TvHeader: React.FC<TvHeaderProps> = ({
@@ -50,6 +53,8 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
   onToggleAutoScroll,
   isDevredenOpen,
   onToggleDevreden,
+  isSettingsOpen,
+  onToggleSettings,
 }) => {
   const [timeStr, setTimeStr] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -239,6 +244,22 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
           >
             {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
+
+          {onToggleSettings && (
+            <button
+              type="button"
+              onClick={onToggleSettings}
+              className={`flex items-center gap-1 px-2 py-1 rounded-none border text-xs font-bold transition-all cursor-pointer ${
+                isSettingsOpen
+                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+              title="Yazı Boyutu Ayarları"
+            >
+              <Settings className={`w-3.5 h-3.5 ${isSettingsOpen ? 'text-cyan-300' : ''}`} />
+              <span className="hidden lg:inline text-[10px]">AYARLAR</span>
+            </button>
+          )}
 
           <button
             onClick={toggleFullscreen}

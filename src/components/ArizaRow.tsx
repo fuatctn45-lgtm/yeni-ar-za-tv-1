@@ -1,9 +1,8 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Ariza } from '../types';
-import { formatElapsedTime, formatTimeOnly, formatDateFull } from '../utils/date';
 import { getJobTypeConfig } from '../utils/jobColors';
-import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo } from '../utils/technicians';
+import { getActiveTechnicians, getArizaStatusInfo } from '../utils/technicians';
 
 interface ArizaRowProps {
   ariza: Ariza;
@@ -40,15 +39,11 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     ariza.actionTaken ||
     '';
 
-  const elapsed = formatElapsedTime(ariza.createdAt);
-  const timeOnly = formatTimeOnly(ariza.createdAt);
-
   // YAZILARDA SİYAH KUTUCUK VEYA ARKA PLAN YOK
   // Metin rengi doğrudan satır arka planına oturur:
   // Koyu zeminde (Kırmızı) BEYAZ, Açık zeminlerde (Sarı, Camgöbeği, Turuncu, Pembe) NET SİYAH.
   const textColor = isDark ? 'text-white' : 'text-black';
   const mutedTextColor = isDark ? 'text-white/90' : 'text-slate-950';
-  const dividerColor = isDark ? 'text-white/35' : 'text-black/35';
 
   // Durum Alanı Özel Dikkat Çekici Rozet Stili (Veritabanındaki gerçek duruma göre)
   let statusBadgeStyle = {
@@ -106,72 +101,79 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         isNewArrival ? 'ring-2 ring-inset ring-red-600' : ''
       }`}
     >
-      {/* 1. SÜTUN: DURUM (Excel hücre çizgili) */}
-      <td className={`border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle`}>
+      {/* 1. SÜTUN: DURUM (Oto genişlik, Excel hücre çizgili) */}
+      <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle`}>
         <div className="flex items-center gap-1.5">
           {isNewArrival && (
-            <span className="text-[9px] font-black uppercase mr-1 bg-red-600 text-white px-1.5 py-0.5 animate-pulse rounded-xs shadow-xs shrink-0 leading-none">
+            <span className="text-[length:var(--ariza-new-fs,9px)] font-black uppercase mr-1 bg-red-600 text-white px-1.5 py-0.5 animate-pulse rounded-xs shadow-xs shrink-0 leading-none">
               YENİ
             </span>
           )}
           <div
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs font-black text-[10px] sm:text-[11px] tracking-wide uppercase leading-tight ${statusBadgeStyle.container}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs font-black text-[length:var(--ariza-badge-fs,11px)] tracking-wide uppercase leading-tight ${statusBadgeStyle.container}`}
           >
-            <span className="relative flex h-2 w-2 shrink-0">
+            <span className="relative flex h-[0.75em] w-[0.75em] shrink-0">
               {statusBadgeStyle.ping && (
                 <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${statusBadgeStyle.dot}`} />
               )}
-              <span className={`relative inline-flex rounded-full h-2 w-2 ${statusBadgeStyle.dot}`} />
+              <span className={`relative inline-flex rounded-full h-full w-full ${statusBadgeStyle.dot}`} />
             </span>
             <span className="whitespace-nowrap">{statusText}</span>
           </div>
         </div>
       </td>
 
-      {/* 2. SÜTUN: MAKİNE (Excel hücre çizgili, kalın ve 1 punto büyük, tam görünür) */}
-      <td className={`border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle`}>
+      {/* 2. SÜTUN: MAKİNE (Oto genişlik, kalın ve ayarlanabilir boyut) */}
+      <td className={`w-px border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle`}>
         <span
-          className="text-[12.5px] sm:text-[13px] font-black uppercase tracking-tight block whitespace-nowrap"
+          className="text-[length:var(--ariza-main-fs,13px)] leading-snug font-black uppercase tracking-tight block whitespace-nowrap"
           title={ariza.machine}
         >
           {ariza.machine}
         </span>
       </td>
 
-      {/* 3. SÜTUN: İŞ AÇIKLAMASI (Excel hücre çizgili, kalın ve 1 punto büyük, tam görünür) */}
-      <td className={`border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle`}>
+      {/* 3. SÜTUN: İŞ AÇIKLAMASI (Maksimum genişlik, kalın ve ayarlanabilir boyut) */}
+      <td className={`w-full min-w-[220px] border ${cellBorder} px-2.5 py-0.5 whitespace-normal break-words align-middle`}>
         <span
-          className={`text-[12.5px] sm:text-[13px] font-black tracking-tight block whitespace-nowrap ${mutedTextColor}`}
+          className={`text-[length:var(--ariza-main-fs,13px)] leading-snug font-black tracking-tight block whitespace-normal break-words ${mutedTextColor}`}
           title={ariza.description}
         >
           {ariza.description || 'Açıklama girilmedi'}
         </span>
       </td>
 
-      {/* 4. SÜTUN: ARIZA TÜRÜ (Excel hücre çizgili, tam görünür) */}
-      <td className={`border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle`}>
+      {/* 4. SÜTUN: ARIZA TÜRÜ (Oto genişlik, tam görünür) */}
+      <td className={`w-px border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle`}>
         <span
-          className="text-[11px] font-bold uppercase tracking-wider block whitespace-nowrap"
+          className="text-[length:var(--ariza-sec-fs,11px)] leading-snug font-bold uppercase tracking-wider block whitespace-nowrap"
           title={ariza.jobType || jobConfig.name}
         >
           {ariza.jobType || jobConfig.name}
         </span>
       </td>
 
-      {/* 5. SÜTUN: BAKIMCILAR (ANA / YRD) (Excel hücre çizgili) */}
-      <td className={`border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle text-[11px] font-bold`}>
+      {/* 5. SÜTUN: ARIZAYI AÇAN (Oto genişlik) */}
+      <td className={`w-px border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-snug font-bold`}>
+        {ariza.userName ? (
+          <span className="uppercase whitespace-nowrap" title={`Arızayı Açan: ${ariza.userName}`}>
+            {ariza.userName}
+          </span>
+        ) : (
+          <span className="opacity-60 font-normal">-</span>
+        )}
+      </td>
+
+      {/* 6. SÜTUN: BAKIMCILAR (ANA / YRD) (Oto genişlik) */}
+      <td className={`w-px border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-snug font-bold`}>
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           {anaBakimci ? (
             <span className="uppercase whitespace-nowrap" title={`Ana Bakımcı: ${anaBakimci}`}>
               Ana: {anaBakimci}
             </span>
-          ) : ariza.userName ? (
-            <span className="whitespace-nowrap" title={`Bildiren: ${ariza.userName}`}>
-              {ariza.userName}
-            </span>
-          ) : (
+          ) : helpersList.length === 0 ? (
             <span className="opacity-60 font-normal">-</span>
-          )}
+          ) : null}
 
           {helpersList.length > 0 && (
             <span
@@ -184,23 +186,10 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         </div>
       </td>
 
-      {/* 6. SÜTUN: SÜRE / SAAT (Excel hücre çizgili) */}
-      <td className={`border ${cellBorder} px-2.5 py-0.5 whitespace-nowrap align-middle text-[11px] font-mono font-bold`}>
-        <div
-          className="flex items-center gap-1.5 whitespace-nowrap"
-          title={`Kayıt: ${formatDateFull(ariza.createdAt)}`}
-        >
-          <span>{elapsed.text}</span>
-          <span className={`text-[11px] font-sans border-l pl-1.5 hidden sm:inline ${dividerColor}`}>
-            {timeOnly}
-          </span>
-        </div>
-      </td>
-
-      {/* 7. SÜTUN: İŞLEM / DETAY OKU */}
-      <td className={`border ${cellBorder} px-1.5 py-0.5 text-center align-middle w-8 whitespace-nowrap`}>
+      {/* 7. SÜTUN: İŞLEM / DETAY OKU (Oto genişlik) */}
+      <td className={`w-px border ${cellBorder} px-1.5 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}>
         {!isOld && (
-          <ChevronRight className={`w-3.5 h-3.5 mx-auto transition-transform group-hover:translate-x-0.5 opacity-70 group-hover:opacity-100 ${isDark ? 'text-white' : 'text-black'}`} />
+          <ChevronRight className={`w-[1.15em] h-[1.15em] mx-auto transition-transform group-hover:translate-x-0.5 opacity-70 group-hover:opacity-100 ${isDark ? 'text-white' : 'text-black'}`} />
         )}
       </td>
     </tr>

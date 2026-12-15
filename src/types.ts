@@ -54,6 +54,19 @@ export interface Operator {
   qrExemptUntil?: number;
 }
 
+export interface BakimOp {
+  id: string;
+  name: string;
+  discipline: string; // 'Elektrik' | 'Mekanik' | 'Admin' | ...
+  role: string; // 'operator' | 'admin' | ...
+  photoUrl?: string | null;
+  activeFaultId?: string | null;
+  activeFaultMachine?: string | null;
+  activeJobKind?: string | null;
+  activeRole?: string | null; // 'primary' | 'helper' | ...
+  updatedAt?: any;
+}
+
 export interface AppConfig {
   operators: Operator[];
   stoppageReasons: string[];

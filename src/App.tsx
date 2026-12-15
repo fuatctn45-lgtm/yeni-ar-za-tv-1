@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   subscribeToArizalar,
   subscribeToConfig,
+  subscribeToBakimOplari,
   fetchPlantSettings,
-  fetchAllArizalarDirect
+  fetchAllArizalarDirect,
+  fetchBakimOplariDirect
 } from './firebase';
-import { Ariza, AppConfig, PlantSettings } from './types';
+import { Ariza, AppConfig, PlantSettings, BakimOp } from './types';
 import {
   parseFirestoreDate,
   formatTimeOnly,
@@ -18,6 +20,13 @@ import { TvHeader } from './components/TvHeader';
 import { ArizaRow } from './components/ArizaRow';
 import { ArizaDetailModal } from './components/ArizaDetailModal';
 import { OperatorsSidebar } from './components/OperatorsSidebar';
+import {
+  FontSettingsMenu,
+  FontSettings,
+  DEFAULT_FONT_SETTINGS,
+  loadFontSettings,
+  saveFontSettings,
+} from './components/FontSettingsMenu';
 import { getJobTypeConfig, getJobTypeSortRank } from './utils/jobColors';
 import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo } from './utils/technicians';
 import {
@@ -32,6 +41,7 @@ import {
 
 export default function App() {
   const [arizalar, setArizalar] = useState<Ariza[]>([]);
+  const [bakimOplari, setBakimOplari] = useState<BakimOp[]>([]);
   const [config, setConfig] = useState<AppConfig>({
     operators: [],
     stoppageReasons: [],
@@ -73,6 +83,23 @@ export default function App() {
 
   // Sarkan / Devreden arızalar bölümü açılır-kapanır durumu (varsayılan kapalı, tıklayınca açılır)
   const [isDevredenOpen, setIsDevredenOpen] = useState<boolean>(false);
+  // Sarkan içindeki iş türü gruplarının daraltılma durumu (varsayılan hepsi açık)
+  const [collapsedDevredenGroups, setCollapsedDevredenGroups] = useState<Record<string, boolean>>({});
+
+  const toggleDevredenGroup = (groupKey: string) => {
+    setCollapsedDevredenGroups((prev) => ({
+      ...prev,
+      [groupKey]: !prev[groupKey],
+    }));
+  };
+
+  // Yazı boyutu ayarları (Bakım Opları & Arıza Satırları, 4px - 60px, localStorage kalıcı)
+  const [fontSettings, setFontSettings] = useState<FontSettings>(() => loadFontSettings());
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    saveFontSettings(fontSettings);
+  }, [fontSettings]);
 
   // Bu oturumda anlık olarak canlı düşen arızaların kimlikleri
   const [sessionNewArrivalIds, setSessionNewArrivalIds] = useState<Set<string>>(new Set());
@@ -153,12 +180,19 @@ export default function App() {
       }
     );
 
+    const unsubBakimOplari = subscribeToBakimOplari((ops) => {
+      setBakimOplari(ops);
+    });
+
     // 2. Çift Katmanlı Kesintisiz Canlı Heartbeat (Her 3 saniyede bir otomatik veritabanı kontrolü)
     // Bu sayede WebSocket gecikmesi veya tarayıcı arka plan kısıtlaması olsa dahi
     // sistem kesintisiz olarak veritabanı ile canlı ve online kalır.
     const heartbeatInterval = setInterval(async () => {
       try {
-        const fresh = await fetchAllArizalarDirect();
+        const [fresh, freshOps] = await Promise.all([
+          fetchAllArizalarDirect(),
+          fetchBakimOplariDirect().catch(() => null),
+        ]);
         setIsOnline(true);
         markSync();
 
@@ -174,6 +208,21 @@ export default function App() {
           }
           return currentList;
         });
+
+        if (freshOps) {
+          setBakimOplari((currentOps) => {
+            const currentSig = JSON.stringify(
+              currentOps.map((o) => [o.id, o.name, o.discipline, o.activeFaultId, o.activeFaultMachine, o.activeRole])
+            );
+            const freshSig = JSON.stringify(
+              freshOps.map((o) => [o.id, o.name, o.discipline, o.activeFaultId, o.activeFaultMachine, o.activeRole])
+            );
+            if (currentSig !== freshSig) {
+              return freshOps;
+            }
+            return currentOps;
+          });
+        }
       } catch (err) {
         console.warn('[Heartbeat check warning]:', err);
       }
@@ -189,6 +238,7 @@ export default function App() {
 
     return () => {
       unsubArizalar();
+      unsubBakimOplari();
       clearInterval(heartbeatInterval);
       unsubConfig();
     };
@@ -213,8 +263,12 @@ export default function App() {
   // Manuel Yenileme
   const handleManualRefresh = async () => {
     try {
-      const freshData = await fetchAllArizalarDirect();
+      const [freshData, freshOps] = await Promise.all([
+        fetchAllArizalarDirect(),
+        fetchBakimOplariDirect().catch(() => null),
+      ]);
       setArizalar(freshData);
+      if (freshOps) setBakimOplari(freshOps);
       setLastSyncTime(
         new Date().toLocaleTimeString('tr-TR', {
           hour: '2-digit',
@@ -319,91 +373,54 @@ export default function App() {
     return { activeArizalar: active, devredenArizalar: devreden, closedArizalar: closed };
   }, [arizalar, effectiveDate, sessionNewArrivalIds]);
 
-  // Arızaları iş türüne göre gruplama fonksiyonu
-  interface JobGroup {
-    key: string;
-    name: string;
-    hex: string;
-    textColor: string;
-    items: Ariza[];
-  }
-
-  const groupListByJobType = (list: Ariza[]): JobGroup[] => {
-    const groupsMap: Record<string, JobGroup> = {
-      is_guvenligi: {
-        key: 'is_guvenligi',
-        name: 'İŞ GÜVENLİĞİ',
-        hex: '#FF0000',
-        textColor: '#FFFFFF',
-        items: [],
-      },
-      elektrik: {
-        key: 'elektrik',
-        name: 'ELEKTRİK ARIZALARI',
-        hex: '#FFFF00',
-        textColor: '#000000',
-        items: [],
-      },
-      mekanik: {
-        key: 'mekanik',
-        name: 'MEKANİK ARIZALARI',
-        hex: '#00FFFF',
-        textColor: '#000000',
-        items: [],
-      },
-      planli_bakim: {
-        key: 'planli_bakim',
-        name: 'PLANLI BAKIM',
-        hex: '#FFA500',
-        textColor: '#000000',
-        items: [],
-      },
-      tekrar_eden: {
-        key: 'tekrar_eden',
-        name: 'TEKRAR EDEN ARIZALAR',
-        hex: '#FF99FF',
-        textColor: '#000000',
-        items: [],
-      },
-      diger: {
-        key: 'diger',
-        name: 'GENEL BAKIM & DİĞER',
-        hex: '#E2E8F0',
-        textColor: '#000000',
-        items: [],
-      },
+  // Sarkan / Devreden arızaları iş türüne göre grupla (1. Mekanik, 2. Elektrik, 3. İSG, 4. Tekrar Eden, 5. Planlı Bakım, 6. Diğer)
+  const devredenGroups = useMemo(() => {
+    const groupOrder: Record<string, { name: string; shortName: string; hex: string; textColor: string; rank: number }> = {
+      mekanik: { name: 'MEKANİK ARIZALARI', shortName: 'MEK', hex: '#00FFFF', textColor: '#000000', rank: 1 },
+      elektrik: { name: 'ELEKTRİK ARIZALARI', shortName: 'ELK', hex: '#FFFF00', textColor: '#000000', rank: 2 },
+      is_guvenligi: { name: 'İŞ GÜVENLİĞİ', shortName: 'İSG', hex: '#FF0000', textColor: '#FFFFFF', rank: 3 },
+      tekrar_eden: { name: 'TEKRAR EDEN ARIZALAR', shortName: 'TEKRAR', hex: '#FF99FF', textColor: '#000000', rank: 4 },
+      planli_bakim: { name: 'PLANLI BAKIM', shortName: 'PLANLI', hex: '#FFA500', textColor: '#000000', rank: 5 },
+      diger: { name: 'GENEL BAKIM & DİĞER', shortName: 'DİĞER', hex: '#E2E8F0', textColor: '#000000', rank: 6 },
     };
 
-    list.forEach((item) => {
-      const config = getJobTypeConfig(item.jobType);
-      const key = config.key || 'diger';
-      if (!groupsMap[key]) {
-        groupsMap[key] = {
-          key,
-          name: (config.name || key).toUpperCase(),
-          hex: config.hex,
-          textColor: config.textColor,
-          items: [],
-        };
+    const map = new Map<
+      string,
+      { key: string; name: string; shortName: string; hex: string; textColor: string; rank: number; items: Ariza[] }
+    >();
+
+    devredenArizalar.forEach((item) => {
+      const cfg = getJobTypeConfig(item.jobType);
+      const key = cfg.key || 'diger';
+      const meta = groupOrder[key] || {
+        name: (cfg.name || key).toUpperCase(),
+        shortName: (cfg.name || key).slice(0, 6).toUpperCase(),
+        hex: cfg.hex,
+        textColor: cfg.textColor,
+        rank: getJobTypeSortRank(item.jobType),
+      };
+
+      let group = map.get(key);
+      if (!group) {
+        group = { key, ...meta, items: [] };
+        map.set(key, group);
       }
-      groupsMap[key].items.push(item);
+      group.items.push(item);
     });
 
-    // Her grup içindeki kayıtları sırala: en yeni gelen en üstte
-    Object.values(groupsMap).forEach((g) => {
-      g.items.sort((a, b) => getSortTimestamp(b) - getSortTimestamp(a));
+    const groups = Array.from(map.values());
+    groups.sort((a, b) => a.rank - b.rank);
+    groups.forEach((g) => {
+      g.items.sort((a, b) => {
+        const invA = getArizaStatusInfo(a).isUnderIntervention;
+        const invB = getArizaStatusInfo(b).isUnderIntervention;
+        if (invA !== invB) return invA ? -1 : 1;
+        return getSortTimestamp(b) - getSortTimestamp(a);
+      });
     });
 
-    // Kaydı olan grupları al ve EN YENİ ARIZA İÇEREN GRUBU DAİMA EN ÜSTE AL
-    const groupsWithItems = Object.values(groupsMap).filter((g) => g.items.length > 0);
-    groupsWithItems.sort((gA, gB) => {
-      const topA = gA.items.length > 0 ? getSortTimestamp(gA.items[0]) : 0;
-      const topB = gB.items.length > 0 ? getSortTimestamp(gB.items[0]) : 0;
-      return topB - topA;
-    });
-
-    return groupsWithItems;
-  };
+    return groups;
+  }, [devredenArizalar, sessionNewArrivalIds]);
 
 
   // Sayaçlar (Fabrika TV Panosu) - Sadece açık arızalar sayılır, kapatılanlar kesinlikle hariçtir
@@ -449,7 +466,19 @@ export default function App() {
         onToggleAutoScroll={() => setIsAutoScrollActive(!isAutoScrollActive)}
         isDevredenOpen={isDevredenOpen}
         onToggleDevreden={() => setIsDevredenOpen((prev) => !prev)}
+        isSettingsOpen={isSettingsOpen}
+        onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
       />
+
+      {/* YAZI BOYUTU AYARLARI MENÜSÜ (4px - 60px Canlı Önizleme) */}
+      {isSettingsOpen && (
+        <FontSettingsMenu
+          settings={fontSettings}
+          onChange={setFontSettings}
+          onReset={() => setFontSettings(DEFAULT_FONT_SETTINGS)}
+          onClose={() => setIsSettingsOpen(false)}
+        />
+      )}
 
       {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (Köşeli, Ekranda Kalır & 5 Defa Sesli Anons) */}
       {newArrivalAlert && (
@@ -538,43 +567,54 @@ export default function App() {
       {/* ANA GÖVDE: SOLDA OPERATÖRLER (AŞAĞI DOĞRU), SAĞDA ARIZA TABLOSU */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <OperatorsSidebar
-          operators={config.operators}
-          fallbackOperatorNames={plantSettings.operators}
+          bakimOplari={bakimOplari}
+          fallbackOperators={config.operators}
           activeFaults={allUnresolved}
+          allArizalar={arizalar}
           onSelectAriza={(a) => setSelectedAriza(a)}
+          fontSize={fontSettings.operatorFontSize}
         />
 
         {/* ANA TABLO LİSTESİ: EXCEL GİBİ ÇİZGİLİ, EN GENİŞE GÖRE OTO UYARLANAN HİZALI SÜTUNLAR */}
         <main
           ref={scrollContainerRef}
+          style={
+            {
+              '--ariza-main-fs': `${fontSettings.arizaRowFontSize}px`,
+              '--ariza-sec-fs': `${Math.max(4, Math.round(fontSettings.arizaRowFontSize * 0.85))}px`,
+              '--ariza-badge-fs': `${Math.max(4, Math.round(fontSettings.arizaRowFontSize * 0.85))}px`,
+              '--ariza-new-fs': `${Math.max(4, Math.round(fontSettings.arizaRowFontSize * 0.7))}px`,
+              '--ariza-head-fs': `${Math.max(6, Math.min(28, Math.round(fontSettings.arizaRowFontSize * 0.85)))}px`,
+            } as React.CSSProperties
+          }
           className="flex-1 min-w-0 overflow-auto bg-slate-950 flex flex-col justify-between scroll-smooth"
         >
-        <div className="w-full min-w-max flex-1 flex flex-col justify-between min-h-full">
+        <div className="w-full flex-1 flex flex-col justify-between min-h-full">
           {/* 1. AKTİF / BUGÜNÜN AÇIK ARIZALARI TABLOSU (EN ÜSTTE) */}
           <div className="w-full">
             <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
-              {/* EXCEL BAŞLIK SATIRI (Sabit Yapışkan, Çizgili Hücreler, Daraltılmış Yükseklik) */}
+              {/* EXCEL BAŞLIK SATIRI (Sabit Yapışkan, Çizgili Hücreler, Oto Genişlik + Max Açıklama) */}
               <thead className="sticky top-0 z-20 bg-slate-900 shadow-md">
-                <tr className="text-slate-300 uppercase text-[10.5px] font-bold leading-none">
-                  <th className="border border-slate-700/90 px-2 py-1 text-left text-amber-300 font-black tracking-wide whitespace-nowrap bg-slate-900">
+                <tr className="text-slate-300 uppercase text-[length:var(--ariza-head-fs)] font-bold leading-none">
+                  <th className="w-px border border-slate-700/90 px-2 py-1 text-left text-amber-300 font-black tracking-wide whitespace-nowrap bg-slate-900">
                     DURUM
                   </th>
-                  <th className="border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight text-[11.5px] whitespace-nowrap bg-slate-900">
+                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
                     MAKİNE
                   </th>
-                  <th className="border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight text-[11.5px] whitespace-nowrap bg-slate-900">
+                  <th className="w-full min-w-[220px] border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
                     İŞ AÇIKLAMASI
                   </th>
-                  <th className="border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
                     ARIZA TÜRÜ
                   </th>
-                  <th className="border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                    ARIZAYI AÇAN
+                  </th>
+                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
                     BAKIMCILAR (ANA / YRD)
                   </th>
-                  <th className="border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
-                    SÜRE / SAAT
-                  </th>
-                  <th className="border border-slate-700/90 px-1 py-1 text-center text-slate-400 font-bold text-[9px] whitespace-nowrap w-8 bg-slate-900">
+                  <th className="w-px border border-slate-700/90 px-1 py-1 text-center text-slate-400 font-bold text-[9px] whitespace-nowrap bg-slate-900">
                     DETAY
                   </th>
                 </tr>
@@ -612,10 +652,10 @@ export default function App() {
               type="button"
               onClick={() => setIsDevredenOpen((prev) => !prev)}
               aria-expanded={isDevredenOpen}
-              className="w-full bg-slate-900 hover:bg-slate-800/95 active:bg-slate-800 border-y-2 border-amber-500/80 text-[11px] font-bold uppercase text-amber-400 px-2.5 py-1 flex items-center justify-between tracking-wider shadow-xs cursor-pointer transition-colors"
+              className="w-full bg-slate-900 hover:bg-slate-800/95 active:bg-slate-800 border-y-2 border-amber-500/80 text-[11px] font-bold uppercase text-amber-400 px-2.5 py-1 flex items-center justify-between gap-2 tracking-wider shadow-xs cursor-pointer transition-colors"
             >
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center w-4 h-4 bg-amber-500/20 border border-amber-400/70 text-amber-300">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center justify-center w-4 h-4 bg-amber-500/20 border border-amber-400/70 text-amber-300 shrink-0">
                   {isDevredenOpen ? (
                     <ChevronDown className="w-3.5 h-3.5" />
                   ) : (
@@ -631,13 +671,22 @@ export default function App() {
                     {devredenInterventionCount} MÜDAHALE
                   </span>
                 )}
-                <span className="hidden lg:inline text-[9.5px] text-amber-200/80 font-semibold normal-case">
-                  • Müdahaledekiler En Üstte • 1. Mekanik | 2. Elektrik | 3. İSG | 4. Tekrar Eden | 5. Planlı Bakım
-                </span>
+                {/* İş Türüne Göre Hızlı Grup Sayaçları */}
+                <div className="hidden md:flex items-center gap-1">
+                  {devredenGroups.map((g) => (
+                    <span
+                      key={g.key}
+                      style={{ backgroundColor: g.hex, color: g.textColor }}
+                      className="px-1.5 py-0.5 text-[9.5px] font-black leading-none border border-black/40"
+                    >
+                      {g.shortName}: {g.items.length}
+                    </span>
+                  ))}
+                </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[9.5px] font-mono text-slate-400 hidden sm:inline">
-                  MÜDAHALE & TÜRE GÖRE SIRALI
+                  İŞ TÜRÜNE GÖRE GRUPLU
                 </span>
                 <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/70 px-2 py-0.5 text-[10px] font-black text-amber-200">
                   {isDevredenOpen ? 'GİZLE' : 'AÇ'}
@@ -653,7 +702,7 @@ export default function App() {
             {isDevredenOpen && (
               <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
                 <tbody>
-                  {devredenArizalar.length === 0 ? (
+                  {devredenGroups.length === 0 ? (
                     <tr className="bg-slate-950">
                       <td
                         colSpan={7}
@@ -663,15 +712,57 @@ export default function App() {
                       </td>
                     </tr>
                   ) : (
-                    devredenArizalar.map((ariza) => (
-                      <ArizaRow
-                        key={ariza.id}
-                        ariza={ariza}
-                        isOld={true}
-                        isNewArrival={sessionNewArrivalIds.has(ariza.id)}
-                        onSelect={(a) => setSelectedAriza(a)}
-                      />
-                    ))
+                    devredenGroups.map((group) => {
+                      const isGroupCollapsed = Boolean(collapsedDevredenGroups[group.key]);
+                      return (
+                        <React.Fragment key={group.key}>
+                          {/* İş Türü Grup Başlık Satırı (Tıklanabilir Açılır/Kapanır) */}
+                          <tr
+                            onClick={() => toggleDevredenGroup(group.key)}
+                            className="bg-slate-900 hover:bg-slate-800 cursor-pointer select-none"
+                          >
+                            <td
+                              colSpan={7}
+                              className="border-y-2 border-slate-700 px-2.5 py-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    style={{ backgroundColor: group.hex, color: group.textColor }}
+                                    className="inline-flex items-center justify-center px-2 py-0.5 text-[length:var(--ariza-head-fs)] font-black uppercase tracking-wide border border-black/40 leading-tight"
+                                  >
+                                    {group.name}
+                                  </span>
+                                  <span className="text-[length:var(--ariza-head-fs)] font-mono font-black text-slate-300">
+                                    ({group.items.length} KAYIT)
+                                  </span>
+                                </div>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                                  {isGroupCollapsed ? 'GÖSTER' : 'GİZLE'}
+                                  {isGroupCollapsed ? (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                  )}
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+
+                          {/* Grup Satırları */}
+                          {!isGroupCollapsed &&
+                            group.items.map((ariza) => (
+                              <ArizaRow
+                                key={ariza.id}
+                                ariza={ariza}
+                                isOld={true}
+                                isNewArrival={sessionNewArrivalIds.has(ariza.id)}
+                                onSelect={(a) => setSelectedAriza(a)}
+                              />
+                            ))}
+                        </React.Fragment>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

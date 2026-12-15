@@ -1,23 +1,31 @@
 import React, { useMemo } from 'react';
-import { Wrench, User } from 'lucide-react';
-import { Ariza, Operator } from '../types';
+import { Wrench, Zap, Shield, User } from 'lucide-react';
+import { Ariza, BakimOp, Operator } from '../types';
 import { getActiveTechnicians, getArizaStatusInfo } from '../utils/technicians';
+import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
 import { formatElapsedTime } from '../utils/date';
 
 interface OperatorsSidebarProps {
-  operators: Operator[];
-  fallbackOperatorNames?: string[];
+  bakimOplari: BakimOp[];
+  fallbackOperators?: Operator[];
   activeFaults: Ariza[];
+  allArizalar: Ariza[];
   onSelectAriza: (ariza: Ariza) => void;
+  fontSize?: number;
 }
+
+type DisciplineGroup = 'elektrik' | 'mekanik' | 'admin';
 
 interface OperatorStatusItem {
   id: string;
+  key: string;
   name: string;
-  roleLabel: string;
+  group: DisciplineGroup;
   isBusy: boolean;
   interventionRole: 'ANA' | 'YRD' | null;
   activeArizalar: Ariza[];
+  activeMachineName: string | null;
+  activeJobConfig: JobTypeConfig | null;
 }
 
 function normalizeName(name: string): string {
@@ -30,15 +38,40 @@ function normalizeName(name: string): string {
     .replace(/\s+/g, ' ');
 }
 
+function classifyDiscipline(discipline?: string, role?: string): DisciplineGroup {
+  const normDisc = normalizeName(discipline || '');
+  const normRole = normalizeName(role || '');
+
+  if (normDisc.includes('elektrik') || normDisc.includes('elk') || normDisc.includes('otomasyon')) {
+    return 'elektrik';
+  }
+  if (normDisc.includes('mekanik') || normDisc.includes('mek')) {
+    return 'mekanik';
+  }
+  if (
+    normDisc.includes('admin') ||
+    normDisc.includes('yonetici') ||
+    normRole === 'admin'
+  ) {
+    return 'admin';
+  }
+  return 'mekanik';
+}
+
 export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
-  operators,
-  fallbackOperatorNames = [],
+  bakimOplari,
+  fallbackOperators = [],
   activeFaults,
+  allArizalar,
   onSelectAriza,
+  fontSize = 12,
 }) => {
-  const operatorItems = useMemo<OperatorStatusItem[]>(() => {
-    // 1. Sadece aktif müdahalede (MÜDAHALE / MÜDAHALE EDİLİYOR) olan arızalardaki operatörleri haritala
-    const busyMap = new Map<
+  const { elektrikList, mekanikList, adminList, totalOperators, busyCount } = useMemo(() => {
+    const arizaById = new Map<string, Ariza>();
+    allArizalar.forEach((a) => arizaById.set(a.id, a));
+
+    // 1. arizalar koleksiyonunda aktif müdahalede (MÜDAHALE / MÜDAHALE EDİLİYOR) olan operatörleri haritala
+    const busyFromFaults = new Map<
       string,
       { displayName: string; role: 'ANA' | 'YRD'; arizalar: Ariza[] }
     >();
@@ -51,14 +84,14 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
 
       if (anaBakimci && anaBakimci.trim()) {
         const key = normalizeName(anaBakimci);
-        const existing = busyMap.get(key);
+        const existing = busyFromFaults.get(key);
         if (existing) {
           existing.role = 'ANA';
           if (!existing.arizalar.some((a) => a.id === ariza.id)) {
             existing.arizalar.push(ariza);
           }
         } else {
-          busyMap.set(key, {
+          busyFromFaults.set(key, {
             displayName: anaBakimci.trim(),
             role: 'ANA',
             arizalar: [ariza],
@@ -69,13 +102,13 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       yardimciBakimcilar.forEach((helper) => {
         if (!helper || !helper.trim()) return;
         const key = normalizeName(helper);
-        const existing = busyMap.get(key);
+        const existing = busyFromFaults.get(key);
         if (existing) {
           if (!existing.arizalar.some((a) => a.id === ariza.id)) {
             existing.arizalar.push(ariza);
           }
         } else {
-          busyMap.set(key, {
+          busyFromFaults.set(key, {
             displayName: helper.trim(),
             role: 'YRD',
             arizalar: [ariza],
@@ -84,82 +117,285 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       });
     });
 
-    // 2. Temel operatör listesini oluştur (önce settings/config.operators, yoksa fallback listesi)
-    const baseList: { id: string; name: string; roleLabel: string }[] = [];
-    const seenKeys = new Set<string>();
+    // 2. bakimOplari koleksiyonundan tekilleştirilmiş (isim bazlı) operatör listesi oluştur
+    // (Aynı isimde mükerrer belge varsa op-* kimlikli belgeyi tercih et ve aktif müdahale bilgisini koru)
+    const dedupMap = new Map<
+      string,
+      {
+        id: string;
+        key: string;
+        name: string;
+        group: DisciplineGroup;
+        docActiveFaultId: string | null;
+        docActiveFaultMachine: string | null;
+        docActiveRole: string | null;
+      }
+    >();
 
-    if (operators.length > 0) {
-      operators.forEach((op, idx) => {
+    if (bakimOplari.length > 0) {
+      // op-* ile başlayan belgeleri önce işle ki kanonik isim ve id korunsun
+      const sortedDocs = [...bakimOplari].sort((a, b) => {
+        const aIsCanonical = a.id.startsWith('op-') ? 0 : 1;
+        const bIsCanonical = b.id.startsWith('op-') ? 0 : 1;
+        if (aIsCanonical !== bIsCanonical) return aIsCanonical - bIsCanonical;
+        return a.name.localeCompare(b.name, 'tr-TR');
+      });
+
+      sortedDocs.forEach((op) => {
         const cleanName = (op.name || '').trim();
         if (!cleanName) return;
         const key = normalizeName(cleanName);
-        if (seenKeys.has(key)) return;
-        seenKeys.add(key);
-        baseList.push({
-          id: op.id || `op-${idx}`,
-          name: cleanName,
-          roleLabel: op.role === 'admin' ? 'YÖNETİCİ' : 'TEKNİSYEN',
-        });
+        const group = classifyDiscipline(op.discipline, op.role);
+        const existing = dedupMap.get(key);
+
+        if (existing) {
+          if (!existing.docActiveFaultId && op.activeFaultId) {
+            existing.docActiveFaultId = op.activeFaultId;
+          }
+          if (!existing.docActiveFaultMachine && op.activeFaultMachine) {
+            existing.docActiveFaultMachine = op.activeFaultMachine;
+          }
+          if (!existing.docActiveRole && op.activeRole) {
+            existing.docActiveRole = op.activeRole;
+          }
+        } else {
+          dedupMap.set(key, {
+            id: op.id,
+            key,
+            name: cleanName,
+            group,
+            docActiveFaultId: op.activeFaultId || null,
+            docActiveFaultMachine: op.activeFaultMachine || null,
+            docActiveRole: op.activeRole || null,
+          });
+        }
       });
-    } else {
-      fallbackOperatorNames.forEach((name, idx) => {
-        const cleanName = (name || '').trim();
+    } else if (fallbackOperators.length > 0) {
+      fallbackOperators.forEach((op, idx) => {
+        const cleanName = (op.name || '').trim();
         if (!cleanName) return;
         const key = normalizeName(cleanName);
-        if (seenKeys.has(key)) return;
-        seenKeys.add(key);
-        baseList.push({
-          id: `fallback-op-${idx}`,
+        if (dedupMap.has(key)) return;
+        dedupMap.set(key, {
+          id: op.id || `op-${idx}`,
+          key,
           name: cleanName,
-          roleLabel: 'TEKNİSYEN',
+          group: classifyDiscipline('', op.role),
+          docActiveFaultId: null,
+          docActiveFaultMachine: null,
+          docActiveRole: null,
         });
       });
     }
 
-    // 3. Aktif müdahalede olup ayarlar listesinde bulunmayan operatör varsa yine de göster
-    busyMap.forEach((entry, key) => {
-      if (!seenKeys.has(key)) {
-        seenKeys.add(key);
-        baseList.push({
-          id: `live-op-${key}`,
-          name: entry.displayName,
-          roleLabel: 'TEKNİSYEN',
-        });
+    // 3. Her operatörün canlı müdahale durumunu (bakimOplari + arizalar birleşik) hesapla
+    const elektrik: OperatorStatusItem[] = [];
+    const mekanik: OperatorStatusItem[] = [];
+    const admin: OperatorStatusItem[] = [];
+    let activeBusyCount = 0;
+
+    dedupMap.forEach((op) => {
+      const faultEntry = busyFromFaults.get(op.key);
+      const matchedArizalar: Ariza[] = faultEntry ? [...faultEntry.arizalar] : [];
+
+      // bakimOplari belgesindeki activeFaultId'yi de canlı olarak ekle
+      if (op.docActiveFaultId) {
+        const linkedAriza = arizaById.get(op.docActiveFaultId);
+        if (
+          linkedAriza &&
+          !getArizaStatusInfo(linkedAriza).isResolved &&
+          !matchedArizalar.some((a) => a.id === linkedAriza.id)
+        ) {
+          matchedArizalar.push(linkedAriza);
+        }
+      }
+
+      matchedArizalar.sort(
+        (a, b) => getJobTypeSortRank(a.jobType) - getJobTypeSortRank(b.jobType)
+      );
+
+      const hasDocActiveMachine = Boolean(op.docActiveFaultId || op.docActiveFaultMachine);
+      const isBusy = matchedArizalar.length > 0 || hasDocActiveMachine;
+      if (isBusy) activeBusyCount += 1;
+
+      const primaryAriza = matchedArizalar[0] || null;
+      const activeMachineName = primaryAriza?.machine || op.docActiveFaultMachine || null;
+      const activeJobConfig = primaryAriza ? getJobTypeConfig(primaryAriza.jobType) : null;
+
+      let interventionRole: 'ANA' | 'YRD' | null = null;
+      if (isBusy) {
+        if (faultEntry?.role) {
+          interventionRole = faultEntry.role;
+        } else if (op.docActiveRole && normalizeName(op.docActiveRole).includes('help')) {
+          interventionRole = 'YRD';
+        } else if (op.docActiveRole && normalizeName(op.docActiveRole).includes('yard')) {
+          interventionRole = 'YRD';
+        } else {
+          interventionRole = 'ANA';
+        }
+      }
+
+      const item: OperatorStatusItem = {
+        id: op.id,
+        key: op.key,
+        name: op.name,
+        group: op.group,
+        isBusy,
+        interventionRole,
+        activeArizalar: matchedArizalar,
+        activeMachineName,
+        activeJobConfig,
+      };
+
+      if (op.group === 'elektrik') {
+        elektrik.push(item);
+      } else if (op.group === 'admin') {
+        admin.push(item);
+      } else {
+        mekanik.push(item);
       }
     });
 
-    // 4. Durumlarıyla birleştir ve müdahaledekileri en üste sırala
-    const combined: OperatorStatusItem[] = baseList.map((op) => {
-      const key = normalizeName(op.name);
-      const busyInfo = busyMap.get(key);
-      return {
-        id: op.id,
-        name: op.name,
-        roleLabel: op.roleLabel,
-        isBusy: Boolean(busyInfo && busyInfo.arizalar.length > 0),
-        interventionRole: busyInfo ? busyInfo.role : null,
-        activeArizalar: busyInfo ? busyInfo.arizalar : [],
-      };
-    });
-
-    combined.sort((a, b) => {
+    // Her grubun içinde aktif müdahalede olanlar en üstte, sonra alfabetik
+    const sortGroup = (a: OperatorStatusItem, b: OperatorStatusItem) => {
       if (a.isBusy !== b.isBusy) return a.isBusy ? -1 : 1;
-      return 0;
-    });
+      return a.name.localeCompare(b.name, 'tr-TR');
+    };
 
-    return combined;
-  }, [operators, fallbackOperatorNames, activeFaults]);
+    elektrik.sort(sortGroup);
+    mekanik.sort(sortGroup);
+    admin.sort(sortGroup);
 
-  const busyCount = operatorItems.filter((op) => op.isBusy).length;
+    return {
+      elektrikList: elektrik,
+      mekanikList: mekanik,
+      adminList: admin,
+      totalOperators: dedupMap.size,
+      busyCount: activeBusyCount,
+    };
+  }, [bakimOplari, fallbackOperators, activeFaults, allArizalar]);
+
+  const renderOperatorRow = (op: OperatorStatusItem, groupAccentHex: string) => {
+    const primaryAriza = op.activeArizalar[0] || null;
+    const extraCount = op.activeArizalar.length > 1 ? op.activeArizalar.length - 1 : 0;
+    const elapsed = primaryAriza
+      ? formatElapsedTime(primaryAriza.startedAt || primaryAriza.createdAt)
+      : null;
+    const indicatorHex = op.activeJobConfig?.hex || groupAccentHex;
+
+    return (
+      <div
+        key={op.id}
+        onClick={() => {
+          if (primaryAriza) {
+            onSelectAriza(primaryAriza);
+          }
+        }}
+        style={op.isBusy ? { borderLeftColor: indicatorHex } : undefined}
+        title={
+          op.activeMachineName
+            ? `${op.name} • Müdahale: ${op.activeMachineName}${primaryAriza ? ' (Detay için tıklayın)' : ''}`
+            : `${op.name} • Müsait`
+        }
+        className={`transition-all ${
+          op.isBusy
+            ? 'px-2.5 py-2 border-l-4 bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+            : 'px-2 py-0.5 border-l-2 border-l-slate-800/70 bg-slate-950/70 opacity-40 hover:opacity-75'
+        }`}
+      >
+        {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
+        <div className="flex items-center justify-between gap-1.5">
+          <div className={`flex items-center min-w-0 ${op.isBusy ? 'gap-1.5' : 'gap-1'}`}>
+            {op.isBusy ? (
+              <span className="relative flex h-[0.75em] w-[0.75em] shrink-0 text-[length:var(--op-active-fs)]">
+                <span
+                  style={{ backgroundColor: indicatorHex }}
+                  className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-85"
+                />
+                <span
+                  style={{ backgroundColor: indicatorHex }}
+                  className="relative inline-flex rounded-full h-full w-full"
+                />
+              </span>
+            ) : (
+              <User className="w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] text-slate-600 shrink-0" />
+            )}
+            <span
+              className={`uppercase tracking-tight truncate leading-tight ${
+                op.isBusy
+                  ? 'text-[length:var(--op-active-fs)] font-black text-white'
+                  : 'text-[length:var(--op-passive-fs)] font-medium text-slate-400'
+              }`}
+            >
+              {op.name}
+            </span>
+          </div>
+
+          {op.isBusy ? (
+            <span
+              style={{ backgroundColor: indicatorHex }}
+              className="shrink-0 text-black text-[length:var(--op-badge-fs)] font-black uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-xs"
+            >
+              {op.interventionRole === 'YRD' ? 'YRD • MÜD' : 'MÜDAHALE'}
+            </span>
+          ) : (
+            <span className="shrink-0 text-slate-500 text-[length:var(--op-passive-badge-fs)] font-semibold uppercase leading-none">
+              MÜSAİT
+            </span>
+          )}
+        </div>
+
+        {/* 2. Satır: Müdahalede ise hangi makinede olduğu net şekilde görünür */}
+        {op.isBusy && op.activeMachineName && (
+          <div className="mt-1 pl-4 flex flex-col gap-0.5">
+            <div className="text-[length:var(--op-machine-fs)] font-extrabold text-cyan-200 uppercase leading-tight truncate">
+              {op.activeMachineName}
+            </div>
+            {(primaryAriza?.description || primaryAriza?.jobType || elapsed) && (
+              <div className="flex items-center justify-between gap-1 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
+                <span className="truncate font-sans text-slate-300">
+                  {primaryAriza?.description || primaryAriza?.jobType || 'Aktif Müdahale'}
+                </span>
+                {elapsed && (
+                  <span className="shrink-0 font-bold text-cyan-300">
+                    {elapsed.text}
+                    {extraCount > 0 ? ` (+${extraCount})` : ''}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const elektrikBusy = elektrikList.filter((o) => o.isBusy).length;
+  const mekanikBusy = mekanikList.filter((o) => o.isBusy).length;
+  const adminBusy = adminList.filter((o) => o.isBusy).length;
+
+  const sidebarStyle = {
+    '--op-active-fs': `${fontSize}px`,
+    '--op-passive-fs': `${Math.max(4, Math.round(fontSize * 0.78))}px`,
+    '--op-machine-fs': `${Math.max(4, Math.round(fontSize * 0.9))}px`,
+    '--op-sub-fs': `${Math.max(4, Math.round(fontSize * 0.78))}px`,
+    '--op-badge-fs': `${Math.max(4, Math.round(fontSize * 0.72))}px`,
+    '--op-passive-badge-fs': `${Math.max(4, Math.round(fontSize * 0.62))}px`,
+    '--op-group-fs': `${Math.max(4, Math.round(fontSize * 0.88))}px`,
+    width: `${Math.min(540, Math.max(210, Math.round(fontSize * 20)))}px`,
+  } as React.CSSProperties;
 
   return (
-    <aside className="w-48 sm:w-56 shrink-0 bg-slate-950 border-r-2 border-slate-800 flex flex-col select-none overflow-hidden">
+    <aside
+      style={sidebarStyle}
+      className="max-w-[44vw] shrink-0 bg-slate-950 border-r-2 border-slate-800 flex flex-col select-none overflow-hidden transition-[width] duration-150"
+    >
       {/* Sol Panel Başlığı */}
       <div className="bg-slate-900 border-b border-slate-700/90 px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span className="text-[11px] font-black uppercase tracking-wide text-white truncate">
-            OPERATÖRLER
+            BAKIM OPLARI
           </span>
         </div>
         <span
@@ -170,99 +406,103 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           }`}
           title="Müdahaledeki Operatör / Toplam Operatör"
         >
-          {busyCount}/{operatorItems.length}
+          {busyCount}/{totalOperators} MÜD
         </span>
       </div>
 
-      {/* Aşağı Doğru Operatör Listesi */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-800/80">
-        {operatorItems.length === 0 ? (
+      {/* Veritabanı bakimOplari Disiplinine Göre Gruplanmış Aşağı Doğru Liste */}
+      <div className="flex-1 overflow-y-auto">
+        {totalOperators === 0 ? (
           <div className="p-3 text-center text-[10px] font-bold text-slate-500 uppercase">
-            Operatör kaydı bulunamadı
+            Operatör verisi yükleniyor...
           </div>
         ) : (
-          operatorItems.map((op) => {
-            const primaryAriza = op.activeArizalar[0] || null;
-            const extraCount = op.activeArizalar.length > 1 ? op.activeArizalar.length - 1 : 0;
-            const elapsed = primaryAriza ? formatElapsedTime(primaryAriza.startedAt || primaryAriza.createdAt) : null;
+          <>
+            {/* 1. ELEKTRİK GRUBU */}
+            <div className="border-b-2 border-slate-800">
+              <div className="bg-[#FFFF00] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Zap className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0 fill-black" />
+                  <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                    ELEKTRİK ({elektrikList.length})
+                  </span>
+                </div>
+                {elektrikBusy > 0 && (
+                  <span className="bg-black text-[#FFFF00] text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                    {elektrikBusy} MÜD
+                  </span>
+                )}
+              </div>
 
-            return (
-              <div
-                key={op.id}
-                onClick={() => {
-                  if (primaryAriza) {
-                    onSelectAriza(primaryAriza);
-                  }
-                }}
-                title={
-                  primaryAriza
-                    ? `${op.name} • Müdahale: ${primaryAriza.machine} (Detay için tıklayın)`
-                    : `${op.name} • Müsait`
-                }
-                className={`px-2.5 py-2 transition-colors border-l-4 ${
-                  op.isBusy
-                    ? 'bg-cyan-950/90 border-l-cyan-400 hover:bg-cyan-900/90 cursor-pointer ring-1 ring-inset ring-cyan-400/35'
-                    : 'bg-slate-950 border-l-slate-700/80 hover:bg-slate-900/60'
-                }`}
-              >
-                {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
-                <div className="flex items-center justify-between gap-1.5">
+              <div className="divide-y divide-slate-800/80">
+                {elektrikList.length === 0 ? (
+                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-slate-500 text-center">
+                    Kayıtlı elektrik operatörü yok
+                  </div>
+                ) : (
+                  elektrikList.map((op) => renderOperatorRow(op, '#FFFF00'))
+                )}
+              </div>
+            </div>
+
+            {/* 2. MEKANİK GRUBU */}
+            <div className="border-b-2 border-slate-800">
+              <div className="bg-[#00FFFF] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Wrench className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0" />
+                  <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                    MEKANİK ({mekanikList.length})
+                  </span>
+                </div>
+                {mekanikBusy > 0 && (
+                  <span className="bg-black text-[#00FFFF] text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                    {mekanikBusy} MÜD
+                  </span>
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-800/80">
+                {mekanikList.length === 0 ? (
+                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-slate-500 text-center">
+                    Kayıtlı mekanik operatörü yok
+                  </div>
+                ) : (
+                  mekanikList.map((op) => renderOperatorRow(op, '#00FFFF'))
+                )}
+              </div>
+            </div>
+
+            {/* 3. YÖNETİCİ / ADMİN GRUBU */}
+            {adminList.length > 0 && (
+              <div className="border-b-2 border-slate-800">
+                <div className="bg-slate-800 text-slate-100 px-2.5 py-1 flex items-center justify-between gap-1 border-y border-slate-700 sticky top-0 z-10">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    {op.isBusy ? (
-                      <span className="relative flex h-2.5 w-2.5 shrink-0">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-85" />
-                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-400" />
-                      </span>
-                    ) : (
-                      <User className="w-3 h-3 text-slate-500 shrink-0" />
-                    )}
-                    <span
-                      className={`text-[11.5px] uppercase tracking-tight truncate ${
-                        op.isBusy ? 'font-black text-white' : 'font-bold text-slate-300'
-                      }`}
-                    >
-                      {op.name}
+                    <Shield className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] text-amber-400 shrink-0" />
+                    <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                      YÖNETİCİ ({adminList.length})
                     </span>
                   </div>
-
-                  {op.isBusy ? (
-                    <span className="shrink-0 bg-cyan-400 text-slate-950 text-[9px] font-black uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-xs">
-                      {op.interventionRole === 'YRD' ? 'YRD • MÜDAHALE' : 'MÜDAHALE'}
-                    </span>
-                  ) : (
-                    <span className="shrink-0 bg-slate-900 text-emerald-400/80 border border-slate-800 text-[8.5px] font-bold uppercase px-1 py-0.5 leading-none">
-                      MÜSAİT
+                  {adminBusy > 0 && (
+                    <span className="bg-amber-400 text-black text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                      {adminBusy} MÜD
                     </span>
                   )}
                 </div>
 
-                {/* 2. Satır: Müdahalede ise hangi makinede olduğu net şekilde görünür */}
-                {op.isBusy && primaryAriza && (
-                  <div className="mt-1.5 pl-4 flex flex-col gap-0.5">
-                    <div className="text-[10.5px] font-extrabold text-cyan-200 uppercase leading-tight truncate">
-                      {primaryAriza.machine}
-                    </div>
-                    <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono text-cyan-300/85">
-                      <span className="truncate font-sans text-slate-300">
-                        {primaryAriza.description || primaryAriza.jobType}
-                      </span>
-                      <span className="shrink-0 font-bold text-cyan-300">
-                        {elapsed?.text}
-                        {extraCount > 0 ? ` (+${extraCount})` : ''}
-                      </span>
-                    </div>
-                  </div>
-                )}
+                <div className="divide-y divide-slate-800/80">
+                  {adminList.map((op) => renderOperatorRow(op, '#f59e0b'))}
+                </div>
               </div>
-            );
-          })
+            )}
+          </>
         )}
       </div>
 
       {/* Alt Özet Çubuğu */}
       <div className="bg-slate-900/90 border-t border-slate-800 px-2.5 py-1 flex items-center justify-between text-[9.5px] font-bold uppercase shrink-0">
-        <span className="text-cyan-300">MÜDAHALE: {busyCount}</span>
-        <span className="text-slate-400">MÜSAİT: {operatorItems.length - busyCount}</span>
+        <span className="text-[#FFFF00]">ELK: {elektrikList.length}</span>
+        <span className="text-[#00FFFF]">MEK: {mekanikList.length}</span>
+        <span className="text-emerald-400">MÜD: {busyCount}</span>
       </div>
     </aside>
   );
