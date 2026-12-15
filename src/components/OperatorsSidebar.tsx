@@ -310,15 +310,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         <div className="flex items-center justify-between gap-1.5">
           <div className={`flex items-center min-w-0 ${op.isBusy ? 'gap-1.5' : 'gap-1'}`}>
             {op.isBusy ? (
-              <span className="relative flex h-[0.75em] w-[0.75em] shrink-0 text-[length:var(--op-active-fs)]">
-                <span
-                  style={{ backgroundColor: indicatorHex }}
-                  className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-85"
-                />
-                <span
-                  style={{ backgroundColor: indicatorHex }}
-                  className="relative inline-flex rounded-full h-full w-full"
-                />
+              <span className="relative flex h-[0.78em] w-[0.78em] shrink-0 text-[length:var(--op-active-fs)]">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
+                <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
               </span>
             ) : (
               <User className="w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] text-slate-600 shrink-0" />

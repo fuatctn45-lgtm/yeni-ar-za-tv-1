@@ -10,3 +10,18 @@ body {
   overflow: hidden;
   background-color: #020617;
 }
+
+@keyframes andon-blink {
+  0%, 100% {
+    opacity: 1;
+    filter: brightness(1.15);
+  }
+  50% {
+    opacity: 0.15;
+    filter: brightness(0.7);
+  }
+}
+
+.animate-andon-blink {
+  animation: andon-blink 0.9s ease-in-out infinite;
+}

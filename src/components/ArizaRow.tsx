@@ -51,6 +51,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     container: 'bg-black text-rose-300 border-2 border-rose-500 shadow-sm',
     dot: 'bg-rose-500',
     ping: true,
+    blink: false,
   };
 
   if (isWaitingParts) {
@@ -58,36 +59,42 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       container: 'bg-black text-amber-300 border-2 border-amber-400 shadow-sm ring-1 ring-amber-400/50',
       dot: 'bg-amber-400',
       ping: false,
+      blink: false,
     };
   } else if (isWaitingService) {
     statusBadgeStyle = {
       container: 'bg-black text-violet-300 border-2 border-violet-400 shadow-sm ring-1 ring-violet-400/50',
       dot: 'bg-violet-400',
       ping: false,
+      blink: false,
     };
   } else if (isUnderIntervention) {
     statusBadgeStyle = {
       container: 'bg-black text-cyan-300 border-2 border-cyan-400 shadow-sm ring-1 ring-cyan-400/50',
-      dot: 'bg-cyan-400',
+      dot: 'bg-yellow-400 shadow-[0_0_8px_#facc15]',
       ping: true,
+      blink: true,
     };
   } else if (isHandedOver) {
     statusBadgeStyle = {
       container: 'bg-black text-purple-200 border-2 border-purple-400 shadow-sm ring-1 ring-purple-400/50',
       dot: 'bg-purple-400',
       ping: false,
+      blink: false,
     };
   } else if (isResolved) {
     statusBadgeStyle = {
       container: 'bg-black text-emerald-300 border-2 border-emerald-400 shadow-sm ring-1 ring-emerald-400/50',
       dot: 'bg-emerald-400',
       ping: false,
+      blink: false,
     };
   } else if (!isOpenWaiting) {
     statusBadgeStyle = {
       container: 'bg-black text-sky-300 border-2 border-sky-400 shadow-sm ring-1 ring-sky-400/50',
       dot: 'bg-sky-400',
       ping: false,
+      blink: false,
     };
   }
 
@@ -113,11 +120,15 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
           <div
             className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs font-black text-[length:var(--ariza-badge-fs,11px)] tracking-wide uppercase leading-none ${statusBadgeStyle.container}`}
           >
-            <span className="relative flex h-[0.7em] w-[0.7em] shrink-0">
+            <span className="relative flex h-[0.78em] w-[0.78em] shrink-0">
               {statusBadgeStyle.ping && (
-                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${statusBadgeStyle.dot}`} />
+                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-80 ${statusBadgeStyle.dot}`} />
               )}
-              <span className={`relative inline-flex rounded-full h-full w-full ${statusBadgeStyle.dot}`} />
+              <span
+                className={`relative inline-flex rounded-full h-full w-full ${statusBadgeStyle.dot} ${
+                  statusBadgeStyle.blink ? 'animate-andon-blink' : ''
+                }`}
+              />
             </span>
             <span className="whitespace-nowrap">{statusText}</span>
           </div>

@@ -88,7 +88,7 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                         : isWaitingService
                         ? 'bg-violet-400'
                         : isUnderIntervention
-                        ? 'bg-cyan-400 animate-ping'
+                        ? 'bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink'
                         : isHandedOver
                         ? 'bg-purple-400'
                         : isResolved
@@ -172,7 +172,10 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
             <div className="p-4 rounded-xl bg-cyan-950/80 border-2 border-cyan-400 text-cyan-200 space-y-2 shadow-lg">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-3 h-3 rounded-full bg-cyan-400" />
+                  <span className="relative flex h-3 w-3 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-80" />
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
+                  </span>
                   <span className="font-black text-sm tracking-wide">
                     👤 MÜDAHALE EDİLİYOR
                   </span>
