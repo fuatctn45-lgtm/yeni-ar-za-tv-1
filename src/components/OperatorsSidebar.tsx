@@ -294,7 +294,6 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             onSelectAriza(primaryAriza);
           }
         }}
-        style={op.isBusy ? { borderLeftColor: indicatorHex } : undefined}
         title={
           op.activeMachineName
             ? `${op.name} • Müdahale: ${op.activeMachineName}${primaryAriza ? ' (Detay için tıklayın)' : ''}`
@@ -302,8 +301,8 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         }
         className={`transition-all ${
           op.isBusy
-            ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] border-l-4 bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
-            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] border-l-2 border-l-slate-800/70 bg-slate-950/70 opacity-40 hover:opacity-75'
+            ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-slate-950/70 opacity-40 hover:opacity-75'
         }`}
       >
         {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
