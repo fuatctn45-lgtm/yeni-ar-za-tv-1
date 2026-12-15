@@ -144,6 +144,9 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     : isDark
     ? 'border-white/25'
     : 'border-black/25';
+  const rowBorderClass = isNewArrival
+    ? `border-y-2 border-y-black border-r ${cellBorder} first:border-l-2 first:border-l-black last:border-r-2 last:border-r-black`
+    : `border-y border-r first:border-l ${cellBorder}`;
   const passiveCellClass = isPaused ? 'opacity-45' : '';
   const rowBgColor = isPaused ? hexToRgba(jobConfig.hex, 0.14) : jobConfig.hex;
 
@@ -157,10 +160,10 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
             ? 'hover:bg-black/10'
             : 'hover:bg-slate-900/80'
           : 'hover:brightness-95 active:brightness-90'
-      } ${isNewArrival ? 'ring-2 ring-inset ring-red-600' : ''}`}
+      }`}
     >
       {/* 1. SÜTUN: DURUM (Oto genişlik, Excel hücre çizgili — Duraklatıldı rozeti her zaman tam canlı #FFD700) */}
-      <td className={`w-px border ${cellBorder} px-1.5 py-0.5 whitespace-nowrap align-middle`}>
+      <td className={`w-px ${rowBorderClass} px-1.5 py-0.5 whitespace-nowrap align-middle`}>
         <div className="flex items-center gap-1">
           {isNewArrival && (
             <span className="text-[length:var(--ariza-new-fs,9px)] font-black uppercase mr-0.5 bg-red-600 text-white px-1 py-0.5 animate-pulse rounded-xs shadow-xs shrink-0 leading-none">
@@ -191,7 +194,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 2. SÜTUN: MAKİNE (Oto genişlik, kalın ve ayarlanabilir boyut) */}
-      <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle`}>
+      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}>
         <span
           className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black uppercase tracking-tight block whitespace-nowrap ${passiveCellClass}`}
           title={ariza.machine}
@@ -201,7 +204,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 3. SÜTUN: İŞ AÇIKLAMASI (Maksimum genişlik, kalın ve ayarlanabilir boyut) */}
-      <td className={`w-full min-w-[140px] border ${cellBorder} px-2 py-0.5 whitespace-normal break-words align-middle`}>
+      <td className={`w-full min-w-[140px] ${rowBorderClass} px-2 py-0.5 whitespace-normal break-words align-middle`}>
         <span
           className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black tracking-tight block whitespace-normal break-words ${mutedTextColor} ${passiveCellClass}`}
           title={ariza.description}
@@ -211,7 +214,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 4. SÜTUN: ARIZA TÜRÜ (Oto genişlik, tam görünür) */}
-      <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle`}>
+      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}>
         <span
           className={`text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold uppercase tracking-wider block whitespace-nowrap ${passiveCellClass}`}
           title={ariza.jobType || jobConfig.name}
@@ -221,7 +224,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 5. SÜTUN: ARIZAYI AÇAN (Oto genişlik) */}
-      <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
+      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
         <span className={passiveCellClass}>
           {ariza.userName ? (
             <span className="uppercase whitespace-nowrap" title={`Arızayı Açan: ${ariza.userName}`}>
@@ -234,7 +237,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 6. SÜTUN: BAKIMCILAR (ANA / YRD) (Oto genişlik) */}
-      <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
+      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
         <div className={`flex items-center gap-1.5 whitespace-nowrap ${passiveCellClass}`}>
           {anaBakimci ? (
             <span className="uppercase whitespace-nowrap" title={`Ana Bakımcı: ${anaBakimci}`}>
@@ -257,7 +260,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
 
       {/* 7. SÜTUN: AÇILMA SAATİ (Oto genişlik) */}
       <td
-        className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-mono font-bold`}
+        className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-mono font-bold`}
         title={`Açılma Zamanı: ${formatDateFull(ariza.createdAt)}`}
       >
         <span className={passiveCellClass}>
@@ -273,7 +276,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 8. SÜTUN: İŞLEM / DETAY OKU (Oto genişlik) */}
-      <td className={`w-px border ${cellBorder} px-1 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}>
+      <td className={`w-px ${rowBorderClass} px-1 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}>
         {!isOld && (
           <ChevronRight
             className={`w-[1.1em] h-[1.1em] mx-auto transition-transform group-hover:translate-x-0.5 ${

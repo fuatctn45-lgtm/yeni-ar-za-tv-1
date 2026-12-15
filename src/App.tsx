@@ -477,32 +477,32 @@ export default function App() {
         <div className="w-full flex-1 flex flex-col justify-between min-h-full">
           {/* 1. AKTİF / BUGÜNÜN AÇIK ARIZALARI TABLOSU (EN ÜSTTE) */}
           <div className="w-full">
-            <table className={`w-full border-collapse border text-left table-auto ${thBorderClass}`}>
+            <table className="w-full border-separate border-spacing-x-0 border-spacing-y-[3px] text-left table-auto">
               {/* EXCEL BAŞLIK SATIRI (Sabit Yapışkan, Çizgili Hücreler, Oto Genişlik + Max Açıklama) */}
               <thead style={thBgStyle} className="sticky top-0 z-20 shadow-md">
                 <tr className={`uppercase text-[length:var(--ariza-head-fs)] font-bold leading-none ${lightBg ? 'text-black' : 'text-slate-200'}`}>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2 py-1 text-left font-black tracking-wide whitespace-nowrap ${lightBg ? 'text-black' : 'text-amber-300'}`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2 py-1 text-left font-black tracking-wide whitespace-nowrap ${lightBg ? 'text-black' : 'text-amber-300'}`}>
                     DURUM
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2.5 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
                     MAKİNE
                   </th>
-                  <th style={thBgStyle} className={`w-full min-w-[140px] border ${thBorderClass} px-2 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
+                  <th style={thBgStyle} className={`w-full min-w-[140px] border-y border-r first:border-l ${thBorderClass} px-2 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
                     İŞ AÇIKLAMASI
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     ARIZA TÜRÜ
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     ARIZAYI AÇAN
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     BAKIMCILAR (ANA / YRD)
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2 py-1 text-left font-bold whitespace-nowrap`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-2 py-1 text-left font-bold whitespace-nowrap`}>
                     AÇILMA SAATİ
                   </th>
-                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-1 py-1 text-center font-bold text-[9px] whitespace-nowrap`}>
+                  <th style={thBgStyle} className={`w-px border-y border-r first:border-l ${thBorderClass} px-1 py-1 text-center font-bold text-[9px] whitespace-nowrap`}>
                     DETAY
                   </th>
                 </tr>
@@ -608,7 +608,7 @@ export default function App() {
             </button>
 
             {isDevredenOpen && (
-              <table className={`w-full border-collapse border text-left table-auto ${thBorderClass}`}>
+              <table className="w-full border-separate border-spacing-x-0 border-spacing-y-[3px] text-left table-auto">
                 <tbody>
                   {devredenGroups.length === 0 ? (
                     <tr style={thBgStyle}>
