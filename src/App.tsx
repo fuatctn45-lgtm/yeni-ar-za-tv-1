@@ -26,7 +26,7 @@ import {
   saveFontSettings,
 } from './components/FontSettingsMenu';
 import { getJobTypeConfig, getJobTypeSortRank } from './utils/jobColors';
-import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo } from './utils/technicians';
+import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo, formatShortName } from './utils/technicians';
 import {
   X,
   Inbox,
@@ -482,12 +482,12 @@ export default function App() {
                 <>
                   {alertAna && (
                     <span className="text-xs font-bold text-cyan-200 shrink-0">
-                      • Ana Bakımcı: {alertAna}
+                      • Ana Bakımcı: {formatShortName(alertAna)}
                     </span>
                   )}
                   {alertYardimcilar.length > 0 && (
                     <span className="text-xs font-bold text-amber-200 shrink-0">
-                      • Yardımcı: {alertYardimcilar.join(', ')}
+                      • Yardımcı: {alertYardimcilar.map((h) => formatShortName(h)).join(', ')}
                     </span>
                   )}
                 </>

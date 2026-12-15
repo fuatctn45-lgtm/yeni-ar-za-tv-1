@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { Ariza } from '../types';
 import { formatTimeOnly, formatDateFull, parseFirestoreDate } from '../utils/date';
 import { getJobTypeConfig } from '../utils/jobColors';
-import { getActiveTechnicians, getArizaStatusInfo } from '../utils/technicians';
+import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 
 interface ArizaRowProps {
   ariza: Ariza;
@@ -158,7 +158,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       <td className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
         {ariza.userName ? (
           <span className="uppercase whitespace-nowrap" title={`Arızayı Açan: ${ariza.userName}`}>
-            {ariza.userName}
+            {formatShortName(ariza.userName)}
           </span>
         ) : (
           <span className="opacity-60 font-normal">-</span>
@@ -170,7 +170,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           {anaBakimci ? (
             <span className="uppercase whitespace-nowrap" title={`Ana Bakımcı: ${anaBakimci}`}>
-              Ana: {anaBakimci}
+              Ana: {formatShortName(anaBakimci)}
             </span>
           ) : helpersList.length === 0 ? (
             <span className="opacity-60 font-normal">-</span>
@@ -181,7 +181,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
               className="uppercase opacity-90 whitespace-nowrap"
               title={`Yardımcı Bakımcı: ${helpersList.join(', ')}`}
             >
-              (Yrd: {helpersList.join(', ')})
+              (Yrd: {helpersList.map((h) => formatShortName(h)).join(', ')})
             </span>
           )}
         </div>

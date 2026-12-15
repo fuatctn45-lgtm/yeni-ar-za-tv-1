@@ -6,51 +6,81 @@ export interface ActiveTechnicians {
 }
 
 /**
- * Bir arızadaki aktif Ana Bakımcı ve Yardımcı Bakımcıları kesin doğrulukla tespit eder.
- * Bir yardımcı bakımdan ayrıldığında ("Yardımdan ayrıldı", "Ayrıldı", "Bıraktı" vb.)
- * veya ariza.helpers / ariza.pausedOperators güncellendiğinde artık aktif olarak gösterilmez.
+ * Kişi adını kısa formata çevirir: "FUAT ÇETİN" -> "F.ÇETİN", "HÜSEYİN YAVUZ" -> "H.YAVUZ".
+ * Türkçe büyük harf dönüşümünü (i -> İ, ı -> I) doğru uygular.
+ */
+export function formatShortName(rawName?: string | null): string {
+  if (!rawName || typeof rawName !== 'string') return '';
+  const cleaned = rawName.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+
+  // Zaten "F.Çetin" veya "F. Çetin" formatındaysa tekilleştir
+  const compactDotMatch = cleaned.match(/^([^\s.]+)\.\s*(.+)$/);
+  if (compactDotMatch) {
+    const initial = compactDotMatch[1].charAt(0).toLocaleUpperCase('tr-TR');
+    const restParts = compactDotMatch[2].trim().split(' ');
+    const surname = restParts[restParts.length - 1].toLocaleUpperCase('tr-TR');
+    return `${initial}.${surname}`;
+  }
+
+  const parts = cleaned.split(' ').filter(Boolean);
+  if (parts.length === 1) {
+    return parts[0].toLocaleUpperCase('tr-TR');
+  }
+
+  const firstInitial = parts[0].charAt(0).toLocaleUpperCase('tr-TR');
+  const lastName = parts[parts.length - 1].toLocaleUpperCase('tr-TR');
+  return `${firstInitial}.${lastName}`;
+}
+
+/**
+ * Bir arızadaki ANLIK AKTİF Ana Bakımcı ve Yardımcı Bakımcıları veritabanına birebir uygun tespit eder.
+ * - Veritabanındaki `assignedTo` ve `helpers` alanları anlık yetkili durumdur (`helpers: []` ise aktif yardımcı YOKTUR).
+ * - `interventions[]` geçmişte tamamlanmış (`endedAt` dolu) kayıtları içerir; tamamlanmış kayıtlar asla aktif yardımcı olarak gösterilmez.
  */
 export function getActiveTechnicians(ariza: Ariza): ActiveTechnicians {
-  // 1. Ana Bakımcı Tespiti
-  let anaBakimci =
-    ariza.anaBakimci ||
-    ariza.startedBy ||
-    ariza.assignedTo ||
-    (ariza as any).mainOperator ||
-    '';
+  // 1. Anlık Ana Bakımcı Tespiti
+  // Veritabanında assignedTo açıkça null ise (örn. Arıza Devri / Bekliyor) aktif ana bakımcı yoktur.
+  let anaBakimci = '';
+  if (ariza.assignedTo === null) {
+    anaBakimci = '';
+  } else {
+    anaBakimci = (
+      ariza.assignedTo ||
+      ariza.anaBakimci ||
+      ariza.startedBy ||
+      (ariza as any).mainOperator ||
+      ''
+    ).trim();
+  }
 
-  // 2. Yardımcı Bakımcı Tespiti
+  // 2. Anlık Yardımcı Bakımcı Tespiti
   let helpers: string[] = [];
 
-  // Öncelikle varsa dokümandaki anlık helpers dizisini al
-  if (Array.isArray(ariza.helpers)) {
+  if (ariza.hasExplicitHelpersField) {
+    // Dokümanda anlık `helpers` dizisi açıkça mevcut: birebir veritabanına güven ([] ise yardımcı yok!)
+    helpers = (ariza.helpers || [])
+      .filter((h) => typeof h === 'string' && h.trim().length > 0)
+      .map((h) => h.trim());
+  } else if (Array.isArray(ariza.helpers) && ariza.helpers.length > 0) {
     helpers = ariza.helpers
       .filter((h) => typeof h === 'string' && h.trim().length > 0)
       .map((h) => h.trim());
-  } else if (Array.isArray((ariza as any).yardimciBakimci)) {
+  } else if (Array.isArray((ariza as any).yardimciBakimci) && (ariza as any).yardimciBakimci.length > 0) {
     helpers = (ariza as any).yardimciBakimci
       .filter((h: any) => typeof h === 'string' && h.trim().length > 0)
       .map((h: any) => h.trim());
   } else if (typeof (ariza as any).yardimciBakimci === 'string' && (ariza as any).yardimciBakimci.trim()) {
     helpers = [(ariza as any).yardimciBakimci.trim()];
-  }
-
-  // 3. Müdahale Geçmişi (Interventions) analizi
-  // Her operatörün en son durumunu tespit et (Katıldı mı, Ayrıldı mı?)
-  if (Array.isArray(ariza.interventions) && ariza.interventions.length > 0) {
-    // Kronolojik sıra: son adımlar sona eklenir
-    const lastActionByOperator = new Map<string, { isHelping: boolean; role: string }>();
-
+  } else if (Array.isArray(ariza.interventions) && ariza.interventions.length > 0) {
+    // Yalnızca `helpers` alanı hiç olmayan eski format kayıtlarda, HENÜZ BİTMEMİŞ (`endedAt` olmayan) aktif yardımcıları oku
+    const activeHelpersMap = new Map<string, string>();
     ariza.interventions.forEach((inv: Intervention) => {
+      if (inv.endedAt) return; // Tamamlanmış geçmiş kayıt — aktif değil!
       const op = (inv.operator || '').trim();
       if (!op) return;
 
-      const logAction = (inv.logAction || '').toLowerCase();
-      const actionTaken = (inv.actionTaken || '').toLowerCase();
-      const status = (inv.status || '').toLowerCase();
-      const role = (inv.role || '').toLowerCase();
-      const combined = `${logAction} ${actionTaken} ${status} ${role}`;
-
+      const combined = `${inv.action || ''} ${inv.logAction || ''} ${inv.actionTaken || ''} ${inv.status || ''} ${inv.role || ''}`.toLocaleLowerCase('tr-TR');
       const isLeaving =
         combined.includes('ayrıl') ||
         combined.includes('ayrildi') ||
@@ -59,53 +89,36 @@ export function getActiveTechnicians(ariza: Ariza): ActiveTechnicians {
         combined.includes('çık') ||
         combined.includes('cikti') ||
         combined.includes('duraklat') ||
-        combined.includes('paused');
+        combined.includes('paused') ||
+        combined.includes('devret');
 
-      const isJoiningHelper =
-        !isLeaving &&
-        (combined.includes('yardım') || role === 'yardımcı');
+      const isHelper = (inv.role || '').toLocaleLowerCase('tr-TR').includes('yardım') || combined.includes('yardım');
+      const key = op.toLocaleLowerCase('tr-TR');
 
       if (isLeaving) {
-        lastActionByOperator.set(op.toLowerCase(), { isHelping: false, role });
-      } else if (isJoiningHelper) {
-        lastActionByOperator.set(op.toLowerCase(), { isHelping: true, role: 'Yardımcı' });
-      }
-
-      // Eğer ana bakımcı henüz yoksa ve role Ana Bakımcı ise
-      if (!anaBakimci && (role.includes('ana') || (!isJoiningHelper && !isLeaving))) {
-        anaBakimci = op;
+        activeHelpersMap.delete(key);
+      } else if (isHelper) {
+        activeHelpersMap.set(key, op);
       }
     });
-
-    // En son işleminde ayrılan kişileri helpers listesinden kesinlikle temizle
-    lastActionByOperator.forEach((state, opLower) => {
-      if (!state.isHelping) {
-        helpers = helpers.filter((h) => h.toLowerCase() !== opLower);
-      } else if (state.isHelping && !helpers.some((h) => h.toLowerCase() === opLower)) {
-        // En son işlemde yardımda ama dokümanda helpers dizisi yoksa listeye dahil et
-        // Orijinal büyük/küçük harf halini bul
-        const originalName = ariza.interventions?.find(
-          (i) => (i.operator || '').trim().toLowerCase() === opLower
-        )?.operator?.trim();
-        if (originalName) {
-          helpers.push(originalName);
-        }
-      }
-    });
+    helpers = Array.from(activeHelpersMap.values());
   }
 
-  // 4. Duraklatılan operatörler (pausedOperators) filtresi
+  // 3. Duraklatılan operatörler (pausedOperators) filtresi
   if (Array.isArray(ariza.pausedOperators) && ariza.pausedOperators.length > 0) {
-    const paused = new Set(ariza.pausedOperators.map((p) => p.trim().toLowerCase()));
-    helpers = helpers.filter((h) => !paused.has(h.toLowerCase()));
+    const paused = new Set(ariza.pausedOperators.map((p) => p.trim().toLocaleLowerCase('tr-TR')));
+    helpers = helpers.filter((h) => !paused.has(h.toLocaleLowerCase('tr-TR')));
   }
 
-  // 5. Ana Bakımcı ile Yardımcı aynı kişi olamaz
-  if (anaBakimci) {
-    helpers = helpers.filter((h) => h.toLowerCase() !== anaBakimci.toLowerCase());
-  } else if (!anaBakimci && ariza.lastInterventionBy) {
-    anaBakimci = ariza.lastInterventionBy;
-  }
+  // 4. Tekilleştir ve Ana Bakımcı ile aynı kişiyi çıkar
+  const seen = new Set<string>();
+  const anaLower = anaBakimci.toLocaleLowerCase('tr-TR');
+  helpers = helpers.filter((h) => {
+    const key = h.toLocaleLowerCase('tr-TR');
+    if (!key || key === anaLower || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   return {
     anaBakimci,

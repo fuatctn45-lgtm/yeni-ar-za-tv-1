@@ -2,12 +2,16 @@ export type ArizaStatus = 'Açık' | 'Müdahalede' | 'Müdahale Ediliyor' | 'İ�
 
 export interface Intervention {
   timestamp: string;
+  startedAt?: string;
+  endedAt?: string;
   operator: string;
-  role: 'Ana Bakımcı' | 'Yardımcı' | string;
+  role: 'Ana Bakımcı' | 'Ana Operatör' | 'Yardımcı' | string;
   status: string;
+  action?: string;
   actionTaken?: string;
   logAction?: string;
   durationMin?: number;
+  minutes?: number;
   helpers?: string[];
 }
 
@@ -27,13 +31,16 @@ export interface Ariza {
   resolvedData?: any;
   createdAt?: any; // Firestore Timestamp or string or Date
   startedBy?: string;
-  assignedTo?: string;
-  startedAt?: string;
+  assignedTo?: string | null;
+  startedAt?: any;
+  activeStartedAt?: any;
   lastInterventionBy?: string;
   lastInterventionAt?: string;
   interventions?: Intervention[];
   pausedOperators?: string[];
   helpers?: string[];
+  hasExplicitHelpersField?: boolean;
+  helperJoinedAt?: Record<string, any> | null;
   anaBakimci?: string;
   yardimciBakimci?: string | string[];
   arizaLog?: string;

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Wrench, Zap, Shield, User } from 'lucide-react';
 import { Ariza, BakimOp, Operator } from '../types';
-import { getActiveTechnicians, getArizaStatusInfo } from '../utils/technicians';
+import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
 import { formatElapsedTime } from '../utils/date';
 
@@ -327,7 +327,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                   : 'text-[length:var(--op-passive-fs)] font-medium text-slate-400'
               }`}
             >
-              {op.name}
+              {formatShortName(op.name)}
             </span>
           </div>
 

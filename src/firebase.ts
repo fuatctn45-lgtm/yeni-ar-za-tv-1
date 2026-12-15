@@ -49,24 +49,32 @@ export const db = getFirestore(app);
  * Ana Bakımcı, Yardımcı Bakımcı(lar) ve Arıza Logları dahil tüm alanları destekler.
  */
 function mapDocToAriza(id: string, data: any): Ariza {
-  const anaBakimci =
-    data.anaBakimci ||
-    data.startedBy ||
-    data.assignedTo ||
-    data.mainOperator ||
-    data.leadOperator ||
-    data.operator ||
-    data['operatör'] ||
-    data.lastInterventionBy ||
-    '';
+  const hasExplicitAssignedTo = Object.prototype.hasOwnProperty.call(data, 'assignedTo');
+  const rawAssignedTo = hasExplicitAssignedTo
+    ? typeof data.assignedTo === 'string'
+      ? data.assignedTo.trim()
+      : null
+    : undefined;
 
-  const rawHelpers =
-    data.helpers ||
-    data.yardimciBakimci ||
-    data.yardimcilar ||
-    data['yardımcılar'] ||
-    data.yardimci ||
-    [];
+  const anaBakimci =
+    hasExplicitAssignedTo
+      ? rawAssignedTo || ''
+      : (
+          data.anaBakimci ||
+          data.startedBy ||
+          data.mainOperator ||
+          data.leadOperator ||
+          ''
+        ).trim();
+
+  const hasExplicitHelpersField = Array.isArray(data.helpers);
+  const rawHelpers = hasExplicitHelpersField
+    ? data.helpers
+    : data.yardimciBakimci ||
+      data.yardimcilar ||
+      data['yardımcılar'] ||
+      data.yardimci ||
+      [];
   const helpersList: string[] = [];
   if (Array.isArray(rawHelpers)) {
     rawHelpers.forEach((h: any) => {
@@ -93,13 +101,17 @@ function mapDocToAriza(id: string, data: any): Ariza {
       : [];
 
   const rawInterventions: Intervention[] = rawInterventionsList.map((item: any) => ({
-    timestamp: item.timestamp || item.zaman || item['zaman damgası'] || item.tarih || '',
+    timestamp: item.timestamp || item.endedAt || item.startedAt || item.zaman || item['zaman damgası'] || item.tarih || '',
+    startedAt: item.startedAt || '',
+    endedAt: item.endedAt || '',
     operator: item.operator || item['operatör'] || item.kullanici || '',
     role: item.role || item.rol || 'Ana Bakımcı',
     status: item.status || item.durum || '',
-    actionTaken: item.actionTaken || item['Gerçekleştirilen eylem'] || item.yapilanIslem || item.eylem || '',
-    logAction: item.logAction || item.actionTaken || item['Gerçekleştirilen eylem'] || '',
-    durationMin: item.durationMin || item['SüreMin'] || item.sure || 0,
+    action: item.action || '',
+    actionTaken: item.actionTaken || item.action || item['Gerçekleştirilen eylem'] || item.yapilanIslem || item.eylem || '',
+    logAction: item.logAction || item.action || item.actionTaken || item['Gerçekleştirilen eylem'] || '',
+    durationMin: item.durationMin ?? item.minutes ?? item['SüreMin'] ?? item.sure ?? 0,
+    minutes: item.minutes ?? item.durationMin ?? 0,
     helpers: Array.isArray(item.helpers) ? item.helpers : Array.isArray(item['yardımcılar']) ? item['yardımcılar'] : [],
   }));
 
@@ -162,13 +174,16 @@ function mapDocToAriza(id: string, data: any): Ariza {
     resolvedData: data.resolvedData || null,
     createdAt: data.createdAt || data['oluşturulma tarihi'] || data.olusturmaTarihi,
     startedBy: anaBakimci,
-    assignedTo: data.assignedTo || anaBakimci,
+    assignedTo: hasExplicitAssignedTo ? rawAssignedTo : anaBakimci,
     startedAt: data.startedAt || '',
-    lastInterventionBy: data.lastInterventionBy || anaBakimci,
+    activeStartedAt: data.activeStartedAt || null,
+    lastInterventionBy: data.lastInterventionBy || '',
     lastInterventionAt: data.lastInterventionAt || data.startedAt || '',
     interventions: rawInterventions,
     pausedOperators: Array.isArray(data.pausedOperators) ? data.pausedOperators : [],
     helpers: helpersList,
+    hasExplicitHelpersField,
+    helperJoinedAt: data.helperJoinedAt && typeof data.helperJoinedAt === 'object' ? data.helperJoinedAt : null,
     anaBakimci,
     yardimciBakimci: helpersList,
     arizaLog: logText,
