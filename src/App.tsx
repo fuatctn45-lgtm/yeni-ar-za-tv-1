@@ -268,7 +268,7 @@ export default function App() {
 
   // Kullanıcı Kuralı: "durum kaplı ise ekranda gösterme zaten arıza kapatılmış"
   // Kapatılan arızalar (Kapalı, Kapatıldı, Tamamlandı, Çözüldü) açık arıza ekranında kesinlikle yer almaz.
-  const { activeArizalar, devredenArizalar, closedArizalar } = useMemo(() => {
+  const { activeArizalar, devredenArizalar } = useMemo(() => {
     const active: Ariza[] = [];
     const devreden: Ariza[] = [];
     const closed: Ariza[] = [];
@@ -752,21 +752,6 @@ export default function App() {
         </div>
         </main>
       </div>
-
-      {/* ALT ÇUBUK: Minimal, köşeli */}
-      <footer className="bg-slate-950 border-t border-slate-900 px-3 py-1 text-xs text-slate-400 flex items-center justify-between gap-2 rounded-none shrink-0">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-bold text-white uppercase tracking-wider">
-            AÇIK ARIZA: {totalOpen} (BUGÜN: {activeArizalar.length} • DEVREDEN: {devredenArizalar.length})
-          </span>
-          <span>•</span>
-          <span className="text-emerald-400 font-semibold">KAPATILAN: {closedArizalar.length}</span>
-        </div>
-        <div className="flex items-center gap-2 font-mono text-xs text-slate-400">
-          <span className="w-2 h-2 rounded-none bg-emerald-400 animate-pulse inline-block" />
-          <span>CANLI AKIŞ AKTİF {lastSyncTime ? `• SON EŞLEŞME: ${lastSyncTime}` : ''}</span>
-        </div>
-      </footer>
       </div>
 
       {/* YAZI BOYUTU & ANDROID TV ÖLÇEK AYARLARI MENÜSÜ (Ölçekten bağımsız net görünüm) */}

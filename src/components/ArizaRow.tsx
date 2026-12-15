@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Pause } from 'lucide-react';
 import { Ariza } from '../types';
 import { formatTimeOnly, formatDateFull, parseFirestoreDate } from '../utils/date';
 import { getJobTypeConfig } from '../utils/jobColors';
@@ -22,7 +22,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
   const isDark = Boolean(jobConfig.isDarkBg);
 
   const statusInfo = getArizaStatusInfo(ariza);
-  const { statusText, isResolved, isUnderIntervention, isWaitingParts, isWaitingService, isHandedOver, isOpenWaiting } = statusInfo;
+  const { statusText, isResolved, isUnderIntervention, isWaitingParts, isWaitingService, isHandedOver, isPaused, isOpenWaiting } = statusInfo;
 
   // Aktif Ana Bakımcı ve Yardımcı Bakımcılar (Ayrılanlar kesinlikle yer almaz)
   const { anaBakimci, yardimciBakimcilar: helpersList } = getActiveTechnicians(ariza);
@@ -68,6 +68,13 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       ping: false,
       blink: false,
     };
+  } else if (isPaused) {
+    statusBadgeStyle = {
+      container: 'bg-slate-950 text-slate-300 border-2 border-dashed border-slate-400 shadow-none',
+      dot: 'bg-slate-400',
+      ping: false,
+      blink: false,
+    };
   } else if (isUnderIntervention) {
     statusBadgeStyle = {
       container: 'bg-black text-cyan-300 border-2 border-cyan-400 shadow-sm ring-1 ring-cyan-400/50',
@@ -105,9 +112,11 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     <tr
       onClick={() => onSelect(ariza)}
       style={{ backgroundColor: jobConfig.hex }}
-      className={`group cursor-pointer hover:brightness-95 active:brightness-90 transition-all select-none ${textColor} ${
-        isNewArrival ? 'ring-2 ring-inset ring-red-600' : ''
-      }`}
+      className={`group cursor-pointer transition-all select-none ${textColor} ${
+        isPaused
+          ? 'opacity-45 saturate-[0.3] brightness-75 hover:opacity-75'
+          : 'hover:brightness-95 active:brightness-90'
+      } ${isNewArrival ? 'ring-2 ring-inset ring-red-600' : ''}`}
     >
       {/* 1. SÜTUN: DURUM (Oto genişlik, Excel hücre çizgili) */}
       <td className={`w-px border ${cellBorder} px-1.5 py-0.5 whitespace-nowrap align-middle`}>
@@ -118,18 +127,23 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
             </span>
           )}
           <div
+            title={isPaused && ariza.breakReason ? `Duraklatıldı (${ariza.breakReason})` : statusText}
             className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs font-black text-[length:var(--ariza-badge-fs,11px)] tracking-wide uppercase leading-none ${statusBadgeStyle.container}`}
           >
-            <span className="relative flex h-[0.78em] w-[0.78em] shrink-0">
-              {statusBadgeStyle.ping && (
-                <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-80 ${statusBadgeStyle.dot}`} />
-              )}
-              <span
-                className={`relative inline-flex rounded-full h-full w-full ${statusBadgeStyle.dot} ${
-                  statusBadgeStyle.blink ? 'animate-andon-blink' : ''
-                }`}
-              />
-            </span>
+            {isPaused ? (
+              <Pause className="w-[0.85em] h-[0.85em] shrink-0 fill-slate-300 text-slate-300" />
+            ) : (
+              <span className="relative flex h-[0.78em] w-[0.78em] shrink-0">
+                {statusBadgeStyle.ping && (
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-80 ${statusBadgeStyle.dot}`} />
+                )}
+                <span
+                  className={`relative inline-flex rounded-full h-full w-full ${statusBadgeStyle.dot} ${
+                    statusBadgeStyle.blink ? 'animate-andon-blink' : ''
+                  }`}
+                />
+              </span>
+            )}
             <span className="whitespace-nowrap">{statusText}</span>
           </div>
         </div>

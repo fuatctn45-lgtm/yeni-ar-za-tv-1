@@ -181,6 +181,8 @@ function mapDocToAriza(id: string, data: any): Ariza {
     lastInterventionAt: data.lastInterventionAt || data.startedAt || '',
     interventions: rawInterventions,
     pausedOperators: Array.isArray(data.pausedOperators) ? data.pausedOperators : [],
+    breakReason: (data.breakReason || data.pauseReason || '').trim(),
+    breakPausedAt: data.breakPausedAt || data.pausedAt || null,
     helpers: helpersList,
     hasExplicitHelpersField,
     helperJoinedAt: data.helperJoinedAt && typeof data.helperJoinedAt === 'object' ? data.helperJoinedAt : null,

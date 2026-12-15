@@ -1,4 +1,4 @@
-export type ArizaStatus = 'Açık' | 'Müdahalede' | 'Müdahale Ediliyor' | 'İşlemde' | 'Parça Bekliyor' | 'Devredildi' | 'Tamamlandı' | 'Çözüldü';
+export type ArizaStatus = 'Açık' | 'Müdahalede' | 'Müdahale Ediliyor' | 'İşlemde' | 'Duraklatıldı' | 'Parça Bekliyor' | 'Devredildi' | 'Tamamlandı' | 'Çözüldü';
 
 export interface Intervention {
   timestamp: string;
@@ -38,6 +38,8 @@ export interface Ariza {
   lastInterventionAt?: string;
   interventions?: Intervention[];
   pausedOperators?: string[];
+  breakReason?: string;
+  breakPausedAt?: any;
   helpers?: string[];
   hasExplicitHelpersField?: boolean;
   helperJoinedAt?: Record<string, any> | null;

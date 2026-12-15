@@ -220,6 +220,7 @@ export interface ArizaStatusInfo {
   isWaitingService: boolean;
   isHandedOver: boolean;
   isUnderIntervention: boolean;
+  isPaused: boolean;
   isOpenWaiting: boolean;
   rawStatus: string;
 }
@@ -229,7 +230,7 @@ export interface ArizaStatusInfo {
  * Kullanıcı İsteği: "veri tabaındaki durum ile sendeki farklı veri tabnına göre davran"
  *
  * Veritabanında kayıtlı durum ("Dış Servis Bekliyor", "Parça Bekliyor", "Devredildi",
- * "Müdahale Ediliyor", "Bekliyor", "Tamamlandı" vb.) ne ise doğrudan o durum kullanılır
+ * "Duraklatıldı", "Müdahale Ediliyor", "Bekliyor", "Tamamlandı" vb.) ne ise doğrudan o durum kullanılır
  * ve operatör/startedBy var diye durum yapay olarak MÜDAHALE'ye çevrilmez.
  */
 export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatusInfo {
@@ -241,6 +242,7 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: true,
       rawStatus: '',
     };
@@ -255,6 +257,7 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus: 'Kapandı',
     };
@@ -297,6 +300,7 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus,
     };
@@ -316,6 +320,7 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: true,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus,
     };
@@ -330,12 +335,33 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus,
     };
   }
 
-  // 5. DEVREDİLDİ KONTROLÜ
+  // 5. DURAKLATILDI / MOLA KONTROLÜ (Veritabanında: "Duraklatıldı")
+  if (
+    norm.includes('duraklat') ||
+    norm.includes('mola') ||
+    norm.includes('pause') ||
+    norm === 'durdu'
+  ) {
+    return {
+      statusText: 'DURAKLATILDI',
+      isResolved: false,
+      isWaitingParts: false,
+      isWaitingService: false,
+      isHandedOver: false,
+      isUnderIntervention: false,
+      isPaused: true,
+      isOpenWaiting: false,
+      rawStatus,
+    };
+  }
+
+  // 6. DEVREDİLDİ KONTROLÜ
   if (norm.includes('devred') || norm.includes('devir')) {
     return {
       statusText: 'DEVREDİLDİ',
@@ -344,12 +370,13 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: true,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus,
     };
   }
 
-  // 6. MÜDAHALE / İŞLEMDE KONTROLÜ
+  // 7. MÜDAHALE / İŞLEMDE KONTROLÜ
   // Yalnızca veritabanındaki durum açıkça müdahale/işlemde ise MÜDAHALE sayılır
   const hasInterventionKeyword =
     norm.includes('mudahale') ||
@@ -367,12 +394,13 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: true,
+      isPaused: false,
       isOpenWaiting: false,
       rawStatus,
     };
   }
 
-  // 7. BEKLİYOR / AÇIK
+  // 8. BEKLİYOR / AÇIK
   if (
     norm === '' ||
     norm === 'acik' ||
@@ -387,12 +415,13 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
       isWaitingService: false,
       isHandedOver: false,
       isUnderIntervention: false,
+      isPaused: false,
       isOpenWaiting: true,
       rawStatus,
     };
   }
 
-  // 8. DİĞER VERİTABANI DURUMLARI (Veritabanındaki metin birebir büyük harfle yansıtılır)
+  // 9. DİĞER VERİTABANI DURUMLARI (Veritabanındaki metin birebir büyük harfle yansıtılır)
   return {
     statusText: rawStatus.toLocaleUpperCase('tr-TR'),
     isResolved: false,
@@ -400,6 +429,7 @@ export function getArizaStatusInfo(ariza: Ariza | null | undefined): ArizaStatus
     isWaitingService: false,
     isHandedOver: false,
     isUnderIntervention: false,
+    isPaused: false,
     isOpenWaiting: false,
     rawStatus,
   };

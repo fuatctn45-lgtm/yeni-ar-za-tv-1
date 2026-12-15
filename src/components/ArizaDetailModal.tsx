@@ -17,7 +17,8 @@ import {
   Camera,
   Settings,
   Flame,
-  Check
+  Check,
+  Pause
 } from 'lucide-react';
 import { Ariza, Intervention } from '../types';
 import { formatDateFull, formatElapsedTime } from '../utils/date';
@@ -39,7 +40,7 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
   const elapsed = formatElapsedTime(ariza.createdAt);
 
   const statusInfo = getArizaStatusInfo(ariza);
-  const { isResolved, isUnderIntervention, isWaitingParts, isWaitingService, isHandedOver, statusText } = statusInfo;
+  const { isResolved, isUnderIntervention, isWaitingParts, isWaitingService, isHandedOver, isPaused, statusText } = statusInfo;
 
   const isSafetyCritical = jobConfig.key === 'is_guvenligi';
   const isRecurring = jobConfig.key === 'tekrar_eden';
@@ -72,6 +73,8 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                       ? 'bg-amber-950 text-amber-300 border-amber-400'
                       : isWaitingService
                       ? 'bg-violet-950 text-violet-300 border-violet-400'
+                      : isPaused
+                      ? 'bg-slate-900 text-slate-300 border-dashed border-slate-400'
                       : isUnderIntervention
                       ? 'bg-sky-950 text-cyan-300 border-cyan-400'
                       : isHandedOver
@@ -81,21 +84,25 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                       : 'bg-rose-950 text-rose-300 border-rose-500'
                   }`}
                 >
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      isWaitingParts
-                        ? 'bg-amber-400'
-                        : isWaitingService
-                        ? 'bg-violet-400'
-                        : isUnderIntervention
-                        ? 'bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink'
-                        : isHandedOver
-                        ? 'bg-purple-400'
-                        : isResolved
-                        ? 'bg-emerald-400'
-                        : 'bg-rose-400 animate-pulse'
-                    }`}
-                  />
+                  {isPaused ? (
+                    <Pause className="w-3 h-3 shrink-0 fill-slate-300 text-slate-300" />
+                  ) : (
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isWaitingParts
+                          ? 'bg-amber-400'
+                          : isWaitingService
+                          ? 'bg-violet-400'
+                          : isUnderIntervention
+                          ? 'bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink'
+                          : isHandedOver
+                          ? 'bg-purple-400'
+                          : isResolved
+                          ? 'bg-emerald-400'
+                          : 'bg-rose-400 animate-pulse'
+                      }`}
+                    />
+                  )}
                   {statusText}
                 </span>
               </div>
@@ -197,6 +204,34 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                     {helpersList.length > 0 ? helpersList.join(', ') : 'Yok'}
                   </span>
                 </div>
+              </div>
+            </div>
+          ) : isPaused ? (
+            <div className="p-4 rounded-xl bg-slate-900/75 border-2 border-dashed border-slate-500 text-slate-300 space-y-2 shadow-lg">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <Pause className="w-4 h-4 fill-slate-300 text-slate-300 shrink-0" />
+                  <span className="font-black text-sm tracking-wide">
+                    DURAKLATILDI{ariza.breakReason ? ` • ${ariza.breakReason.toLocaleUpperCase('tr-TR')}` : ''}
+                  </span>
+                </div>
+                {ariza.breakPausedAt && (
+                  <span className="text-xs font-mono text-slate-400">
+                    Duraklatma: {formatDateFull(ariza.breakPausedAt)}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-400 font-bold">Ana Bakımcı:</span>
+                  <span className="text-white font-extrabold uppercase">{anaBakimci || 'Atanmadı'}</span>
+                </div>
+                {ariza.breakReason && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-slate-400 font-bold">Duraklatma Nedeni:</span>
+                    <span className="text-white font-extrabold">{ariza.breakReason}</span>
+                  </div>
+                )}
               </div>
             </div>
           ) : (

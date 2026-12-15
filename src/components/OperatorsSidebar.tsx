@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Wrench, Zap, Shield, User } from 'lucide-react';
+import { Wrench, Zap, Shield, User, Pause } from 'lucide-react';
 import { Ariza, BakimOp, Operator } from '../types';
 import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
@@ -23,6 +23,7 @@ interface OperatorStatusItem {
   name: string;
   group: DisciplineGroup;
   isBusy: boolean;
+  isPaused: boolean;
   interventionRole: 'ANA' | 'YRD' | null;
   activeArizalar: Ariza[];
   activeMachineName: string | null;
@@ -217,8 +218,17 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         (a, b) => getJobTypeSortRank(a.jobType) - getJobTypeSortRank(b.jobType)
       );
 
+      const hasActiveInterventionFault = matchedArizalar.some(
+        (a) => getArizaStatusInfo(a).isUnderIntervention
+      );
+      const hasPausedFault =
+        !hasActiveInterventionFault &&
+        matchedArizalar.length > 0 &&
+        matchedArizalar.every((a) => getArizaStatusInfo(a).isPaused);
+
       const hasDocActiveMachine = Boolean(op.docActiveFaultId || op.docActiveFaultMachine);
-      const isBusy = matchedArizalar.length > 0 || hasDocActiveMachine;
+      const isPaused = hasPausedFault;
+      const isBusy = !isPaused && (matchedArizalar.length > 0 || hasDocActiveMachine);
       if (isBusy) activeBusyCount += 1;
 
       const primaryAriza = matchedArizalar[0] || null;
@@ -226,7 +236,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       const activeJobConfig = primaryAriza ? getJobTypeConfig(primaryAriza.jobType) : null;
 
       let interventionRole: 'ANA' | 'YRD' | null = null;
-      if (isBusy) {
+      if (isBusy || isPaused) {
         if (faultEntry?.role) {
           interventionRole = faultEntry.role;
         } else if (op.docActiveRole && normalizeName(op.docActiveRole).includes('help')) {
@@ -244,6 +254,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         name: op.name,
         group: op.group,
         isBusy,
+        isPaused,
         interventionRole,
         activeArizalar: matchedArizalar,
         activeMachineName,
@@ -259,9 +270,11 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       }
     });
 
-    // Her grubun içinde aktif müdahalede olanlar en üstte, sonra alfabetik
+    // Her grubun içinde aktif müdahalede olanlar en üstte, sonra duraklatılanlar, sonra müsaitler
     const sortGroup = (a: OperatorStatusItem, b: OperatorStatusItem) => {
-      if (a.isBusy !== b.isBusy) return a.isBusy ? -1 : 1;
+      const rankA = a.isBusy ? 0 : a.isPaused ? 1 : 2;
+      const rankB = b.isBusy ? 0 : b.isPaused ? 1 : 2;
+      if (rankA !== rankB) return rankA - rankB;
       return a.name.localeCompare(b.name, 'tr-TR');
     };
 
@@ -296,23 +309,27 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         }}
         title={
           op.activeMachineName
-            ? `${op.name} • Müdahale: ${op.activeMachineName}${primaryAriza ? ' (Detay için tıklayın)' : ''}`
+            ? `${op.name} • ${op.isPaused ? 'Duraklatıldı' : 'Müdahale'}: ${op.activeMachineName}${primaryAriza ? ' (Detay için tıklayın)' : ''}`
             : `${op.name} • Müsait`
         }
         className={`transition-all ${
           op.isBusy
             ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+            : op.isPaused
+            ? 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-slate-900/50 hover:bg-slate-800/70 cursor-pointer ring-1 ring-inset ring-slate-700/70 opacity-50 saturate-50 hover:opacity-80'
             : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-slate-950/70 opacity-40 hover:opacity-75'
         }`}
       >
         {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
         <div className="flex items-center justify-between gap-1.5">
-          <div className={`flex items-center min-w-0 ${op.isBusy ? 'gap-1.5' : 'gap-1'}`}>
+          <div className={`flex items-center min-w-0 ${op.isBusy || op.isPaused ? 'gap-1.5' : 'gap-1'}`}>
             {op.isBusy ? (
               <span className="relative flex h-[0.78em] w-[0.78em] shrink-0 text-[length:var(--op-active-fs)]">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
                 <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
               </span>
+            ) : op.isPaused ? (
+              <Pause className="w-[0.85em] h-[0.85em] text-[length:var(--op-active-fs)] text-slate-400 fill-slate-400 shrink-0" />
             ) : (
               <User className="w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] text-slate-600 shrink-0" />
             )}
@@ -320,6 +337,8 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
               className={`uppercase tracking-tight truncate leading-tight ${
                 op.isBusy
                   ? `text-[length:var(--op-active-fs)] text-white ${isThin ? 'font-light' : 'font-black'}`
+                  : op.isPaused
+                  ? `text-[length:var(--op-active-fs)] text-slate-300 ${isThin ? 'font-light' : 'font-bold'}`
                   : `text-[length:var(--op-passive-fs)] text-slate-400 ${isThin ? 'font-extralight' : 'font-bold'}`
               }`}
             >
@@ -336,6 +355,14 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             >
               {op.interventionRole === 'YRD' ? 'YRD • MÜD' : 'MÜDAHALE'}
             </span>
+          ) : op.isPaused ? (
+            <span
+              className={`shrink-0 bg-slate-950 text-slate-300 border border-dashed border-slate-500 text-[length:var(--op-badge-fs)] uppercase px-1.5 py-0.5 tracking-wide leading-none ${
+                isThin ? 'font-normal' : 'font-bold'
+              }`}
+            >
+              DURAKLATILDI
+            </span>
           ) : (
             <span
               className={`shrink-0 text-slate-500 text-[length:var(--op-passive-badge-fs)] uppercase leading-none ${
@@ -347,28 +374,30 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           )}
         </div>
 
-        {/* 2. Satır: Müdahalede ise hangi makinede olduğu net şekilde görünür */}
-        {op.isBusy && op.activeMachineName && (
+        {/* 2. Satır: Müdahalede veya Duraklatıldı ise hangi makinede olduğu net şekilde görünür */}
+        {(op.isBusy || op.isPaused) && op.activeMachineName && (
           <div className="mt-1 pl-4 flex flex-col gap-0.5">
             <div
-              className={`text-[length:var(--op-machine-fs)] text-cyan-200 uppercase leading-tight truncate ${
-                isThin ? 'font-light' : 'font-extrabold'
-              }`}
+              className={`text-[length:var(--op-machine-fs)] uppercase leading-tight truncate ${
+                op.isPaused ? 'text-slate-300' : 'text-cyan-200'
+              } ${isThin ? 'font-light' : 'font-extrabold'}`}
             >
               {op.activeMachineName}
             </div>
-            {(primaryAriza?.description || primaryAriza?.jobType || elapsed) && (
+            {(primaryAriza?.description || primaryAriza?.jobType || primaryAriza?.breakReason || elapsed) && (
               <div className="flex items-center justify-between gap-1 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
                 <span
-                  className={`truncate font-sans text-slate-300 ${
+                  className={`truncate font-sans ${op.isPaused ? 'text-slate-400' : 'text-slate-300'} ${
                     isThin ? 'font-extralight' : 'font-medium'
                   }`}
                 >
-                  {primaryAriza?.description || primaryAriza?.jobType || 'Aktif Müdahale'}
+                  {op.isPaused && primaryAriza?.breakReason
+                    ? `${primaryAriza.breakReason} • ${primaryAriza.description || primaryAriza.jobType}`
+                    : primaryAriza?.description || primaryAriza?.jobType || 'Aktif Müdahale'}
                 </span>
                 {elapsed && (
                   <span
-                    className={`shrink-0 text-cyan-300 ${
+                    className={`shrink-0 ${op.isPaused ? 'text-slate-400' : 'text-cyan-300'} ${
                       isThin ? 'font-light' : 'font-bold'
                     }`}
                   >
