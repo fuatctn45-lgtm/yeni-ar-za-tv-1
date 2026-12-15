@@ -21,6 +21,7 @@ import {
 import { getCurrentShift } from '../utils/date';
 import { soundFx } from '../utils/audio';
 import { faultAnnouncer } from '../utils/announcer';
+import { isLightColor } from '../utils/theme';
 
 interface TvHeaderProps {
   totalOpen: number;
@@ -38,6 +39,7 @@ interface TvHeaderProps {
   onToggleDevreden?: () => void;
   isSettingsOpen?: boolean;
   onToggleSettings?: () => void;
+  backgroundColor?: string;
 }
 
 export const TvHeader: React.FC<TvHeaderProps> = ({
@@ -55,6 +57,7 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
   onToggleDevreden,
   isSettingsOpen,
   onToggleSettings,
+  backgroundColor = '#020617',
 }) => {
   const [timeStr, setTimeStr] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -107,25 +110,47 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
   };
 
   const currentShift = getCurrentShift();
+  const lightBg = isLightColor(backgroundColor);
+
+  const chipSurface = lightBg
+    ? 'bg-black/10 border-black/25 text-black'
+    : 'bg-black/35 border-white/15 text-white';
+
+  const iconBtnSurface = lightBg
+    ? 'bg-black/10 border-black/25 hover:bg-black/20 text-black'
+    : 'bg-black/35 border-white/15 hover:bg-white/15 text-slate-200';
 
   return (
-    <header className="bg-slate-950 border-b border-slate-800 text-white px-3 sm:px-4 py-1.5 sticky top-0 z-40 select-none shadow-md">
+    <header
+      style={{ backgroundColor }}
+      className={`border-b px-3 sm:px-4 py-1.5 sticky top-0 z-40 select-none shadow-md transition-colors duration-200 ${
+        lightBg ? 'border-black/25 text-black' : 'border-white/15 text-white'
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         {/* Sol: Saat + Vardiya + Canlı Durum (Sadece temel göstergeler, gereksiz metin yok) */}
         <div className="flex items-center gap-2">
           {/* Dijital Saat (Köşeli) */}
-          <div className="flex items-center gap-1.5 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-none font-mono">
-            <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="text-sm font-black text-cyan-300 tracking-wider">
+          <div className={`flex items-center gap-1.5 border px-2.5 py-1 rounded-none font-mono ${chipSurface}`}>
+            <Clock className={`w-3.5 h-3.5 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
+            <span className={`text-sm font-black tracking-wider ${lightBg ? 'text-black' : 'text-cyan-300'}`}>
               {timeStr || '00:00:00'}
             </span>
-            <span className="text-[11px] text-slate-400 font-sans capitalize pl-1 border-l border-slate-800 hidden sm:inline">
+            <span
+              className={`text-[11px] font-sans capitalize pl-1 border-l hidden sm:inline ${
+                lightBg ? 'text-black/75 border-black/25' : 'text-slate-300 border-white/15'
+              }`}
+            >
               {dateStr}
             </span>
           </div>
 
           {/* Vardiya (Köşeli) */}
-          <div className="hidden md:flex items-center gap-1 bg-slate-900 border border-slate-800 px-2 py-1 rounded-none text-xs text-amber-300 font-bold">
+          <div
+            className={`hidden md:flex items-center gap-1 border px-2 py-1 rounded-none text-xs font-bold ${
+              lightBg ? 'bg-black/10 border-black/25 text-black' : 'bg-black/35 border-white/15 text-amber-300'
+            }`}
+          >
             <Layers className="w-3 h-3" />
             <span>{currentShift}</span>
           </div>
@@ -135,15 +160,17 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
             onClick={onRefresh}
             className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-none text-[10px] font-black border transition-all cursor-pointer ${
               isOnline
-                ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/50 hover:bg-emerald-900/60'
-                : 'bg-red-950/80 text-red-400 border-red-500/50 hover:bg-red-900/60'
+                ? lightBg
+                  ? 'bg-emerald-900 text-emerald-200 border-emerald-950 hover:bg-emerald-800'
+                  : 'bg-emerald-950/80 text-emerald-400 border-emerald-500/50 hover:bg-emerald-900/60'
+                : 'bg-red-950/90 text-red-300 border-red-500/70 hover:bg-red-900/80'
             }`}
             title="Sistem Canlı / Online Bağlantı Durumu (Yenilemek için tıklayın)"
           >
             <span className={`w-1.5 h-1.5 rounded-none ${isOnline ? 'bg-emerald-400 animate-ping' : 'bg-red-500'}`} />
             <span>{isOnline ? 'CANLI • ONLINE' : 'KOPUK'}</span>
             {lastSyncTime && (
-              <span className="font-mono text-[9px] text-slate-300 hidden xl:inline">
+              <span className="font-mono text-[9px] opacity-85 hidden xl:inline">
                 ({lastSyncTime})
               </span>
             )}
@@ -153,24 +180,32 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
         {/* Orta: Kompakt Sayaçlar (Köşeli ve direkt rakamlar) */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
           {/* Açık */}
-          <div className="bg-slate-900 border border-slate-800 rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs">
-            <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            <span className="font-bold text-slate-400 text-[10px]">AÇIK:</span>
-            <span className="font-black text-white font-mono">{totalOpen}</span>
+          <div className={`border rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs ${chipSurface}`}>
+            <Flame className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-red-700' : 'text-rose-500'}`} />
+            <span className={`font-bold text-[10px] ${lightBg ? 'text-black/75' : 'text-slate-300'}`}>AÇIK:</span>
+            <span className="font-black font-mono">{totalOpen}</span>
           </div>
 
           {/* Müdahalede */}
-          <div className="bg-slate-900 border border-cyan-700/60 rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs">
-            <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span className="font-bold text-cyan-300 text-[10px]">MÜDAHALE:</span>
-            <span className="font-black text-cyan-300 font-mono">{activeInterventionsCount}</span>
+          <div
+            className={`border rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs ${
+              lightBg ? 'bg-black/10 border-black/30 text-black' : 'bg-black/35 border-cyan-500/60 text-cyan-300'
+            }`}
+          >
+            <Wrench className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
+            <span className="font-bold text-[10px]">MÜDAHALE:</span>
+            <span className="font-black font-mono">{activeInterventionsCount}</span>
           </div>
 
           {/* Bugün */}
-          <div className="bg-slate-900 border border-emerald-700/60 rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs">
-            <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="font-bold text-emerald-300 text-[10px]">BUGÜN:</span>
-            <span className="font-black text-emerald-300 font-mono">{todayCount}</span>
+          <div
+            className={`border rounded-none px-2 py-0.5 flex items-center gap-1.5 text-xs ${
+              lightBg ? 'bg-black/10 border-black/30 text-black' : 'bg-black/35 border-emerald-500/60 text-emerald-300'
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-emerald-800' : 'text-emerald-400'}`} />
+            <span className="font-bold text-[10px]">BUGÜN:</span>
+            <span className="font-black font-mono">{todayCount}</span>
           </div>
 
           {/* Sarkan / Devreden (Tıklanabilir Açılır Kapanır) */}
@@ -180,28 +215,36 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
               onClick={onToggleDevreden}
               className={`hidden sm:flex rounded-none px-2 py-0.5 items-center gap-1.5 text-xs border transition-colors cursor-pointer ${
                 isDevredenOpen
-                  ? 'bg-amber-950/90 border-amber-400 text-amber-200'
-                  : 'bg-slate-900 border-amber-700/60 hover:bg-amber-950/50 text-amber-300'
+                  ? lightBg
+                    ? 'bg-black text-amber-300 border-black'
+                    : 'bg-amber-950/90 border-amber-400 text-amber-200'
+                  : lightBg
+                  ? 'bg-black/10 border-black/30 hover:bg-black/20 text-black'
+                  : 'bg-black/35 border-amber-500/60 hover:bg-amber-950/50 text-amber-300'
               }`}
               title={isDevredenOpen ? 'Sarkan arızaları gizle' : 'Sarkan arızaları aç'}
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-bold text-amber-300 text-[10px]">SARKAN:</span>
-              <span className="font-black text-amber-300 font-mono">{pendingPreviousDaysCount}</span>
+              <AlertTriangle className={`w-3.5 h-3.5 shrink-0 ${lightBg && !isDevredenOpen ? 'text-amber-800' : 'text-amber-400'}`} />
+              <span className="font-bold text-[10px]">SARKAN:</span>
+              <span className="font-black font-mono">{pendingPreviousDaysCount}</span>
               {isDevredenOpen ? (
-                <ChevronDown className="w-3 h-3 text-amber-300 shrink-0" />
+                <ChevronDown className="w-3 h-3 shrink-0" />
               ) : (
-                <ChevronUp className="w-3 h-3 text-amber-300 shrink-0" />
+                <ChevronUp className="w-3 h-3 shrink-0" />
               )}
             </button>
           )}
 
           {/* Parça */}
           {waitingPartsCount > 0 && (
-            <div className="hidden md:flex bg-slate-900 border border-purple-700/60 rounded-none px-2 py-0.5 items-center gap-1.5 text-xs">
-              <Package className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-              <span className="font-bold text-purple-300 text-[10px]">PARÇA:</span>
-              <span className="font-black text-purple-300 font-mono">{waitingPartsCount}</span>
+            <div
+              className={`hidden md:flex border rounded-none px-2 py-0.5 items-center gap-1.5 text-xs ${
+                lightBg ? 'bg-black/10 border-black/30 text-black' : 'bg-black/35 border-purple-500/60 text-purple-300'
+              }`}
+            >
+              <Package className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-purple-900' : 'text-purple-400'}`} />
+              <span className="font-bold text-[10px]">PARÇA:</span>
+              <span className="font-black font-mono">{waitingPartsCount}</span>
             </div>
           )}
         </div>
@@ -211,14 +254,14 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
           {onToggleAutoScroll && (
             <button
               onClick={onToggleAutoScroll}
-              className={`flex items-center gap-1 px-2 py-1 rounded-none border text-xs font-bold transition-all ${
+              className={`flex items-center gap-1 px-2 py-1 rounded-none border text-xs font-bold transition-all cursor-pointer ${
                 autoScroll
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                  ? 'bg-amber-500 text-black border-black'
+                  : iconBtnSurface
               }`}
               title="TV Otomatik Kaydırma"
             >
-              {autoScroll ? <Pause className="w-3 h-3 text-amber-400" /> : <Play className="w-3 h-3" />}
+              {autoScroll ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
               <span className="hidden lg:inline text-[10px]">KAYDIRMA</span>
             </button>
           )}
@@ -226,7 +269,7 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
           {onRefresh && (
             <button
               onClick={onRefresh}
-              className="p-1.5 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-none transition-colors"
+              className={`p-1.5 border rounded-none transition-colors cursor-pointer ${iconBtnSurface}`}
               title="Yenile"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -235,10 +278,12 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
 
           <button
             onClick={toggleSound}
-            className={`p-1.5 rounded-none border transition-colors ${
+            className={`p-1.5 rounded-none border transition-colors cursor-pointer ${
               soundEnabled
-                ? 'bg-slate-900 border-slate-700 text-emerald-400 hover:bg-slate-800'
-                : 'bg-slate-900 border-slate-800 text-slate-600 hover:bg-slate-800'
+                ? lightBg
+                  ? 'bg-black/10 border-black/25 text-emerald-800 hover:bg-black/20'
+                  : 'bg-black/35 border-white/15 text-emerald-400 hover:bg-white/15'
+                : iconBtnSurface
             }`}
             title={soundEnabled ? 'Ses Açık' : 'Ses Kapalı'}
           >
@@ -251,19 +296,19 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
               onClick={onToggleSettings}
               className={`flex items-center gap-1 px-2 py-1 rounded-none border text-xs font-bold transition-all cursor-pointer ${
                 isSettingsOpen
-                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-cyan-500 border-black text-black'
+                  : iconBtnSurface
               }`}
-              title="Yazı Boyutu Ayarları"
+              title="Ayarlar"
             >
-              <Settings className={`w-3.5 h-3.5 ${isSettingsOpen ? 'text-cyan-300' : ''}`} />
+              <Settings className="w-3.5 h-3.5" />
               <span className="hidden lg:inline text-[10px]">AYARLAR</span>
             </button>
           )}
 
           <button
             onClick={toggleFullscreen}
-            className="p-1.5 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 rounded-none transition-colors"
+            className={`p-1.5 border rounded-none transition-colors cursor-pointer ${iconBtnSurface}`}
             title="Tam Ekran"
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}

@@ -13,7 +13,6 @@ import {
   isCreatedToday
 } from './utils/date';
 import { soundFx } from './utils/audio';
-import { faultAnnouncer, AnnouncerStatus } from './utils/announcer';
 import { TvHeader } from './components/TvHeader';
 import { ArizaRow } from './components/ArizaRow';
 import { ArizaDetailModal } from './components/ArizaDetailModal';
@@ -27,12 +26,13 @@ import {
 } from './components/FontSettingsMenu';
 import { getJobTypeConfig, getJobTypeSortRank } from './utils/jobColors';
 import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo, formatShortName } from './utils/technicians';
+import { isLightColor } from './utils/theme';
 import {
   X,
-  Inbox,
-  Archive,
-  CheckCircle2,
-  Layers,
+  AlertTriangle,
+  Clock,
+  User,
+  Wrench,
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
@@ -46,27 +46,13 @@ export default function App() {
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
   const [selectedAriza, setSelectedAriza] = useState<Ariza | null>(null);
 
-  // Anlık yeni arıza alarm bannerı (20 saniye görünür, ardından otomatik kapanır)
+  // Anlık yeni arıza uyarı modalı (ekranın ortasında 20 saniye geri sayar ve otomatik kapanır; sesli okuma kapalı)
   const NEW_ARRIVAL_ALERT_SECONDS = 20;
   const [newArrivalAlert, setNewArrivalAlert] = useState<Ariza | null>(null);
   const [alertTriggerSeq, setAlertTriggerSeq] = useState<number>(0);
   const [alertRemainingSec, setAlertRemainingSec] = useState<number>(NEW_ARRIVAL_ALERT_SECONDS);
 
-  // Sesli anons durumu
-  const [announcerStatus, setAnnouncerStatus] = useState<AnnouncerStatus>({
-    isPlaying: false,
-    currentRepeat: 0,
-    totalRepeats: 5,
-    ariza: null,
-  });
-
-  useEffect(() => {
-    return faultAnnouncer.subscribe((status) => {
-      setAnnouncerStatus(status);
-    });
-  }, []);
-
-  // Yeni gelen arıza bildirim uyarı sistemi: tam 20 saniye göster ve ardından sesle birlikte otomatik kapat
+  // Yeni gelen arıza bildirim uyarı modalı: tam 20 saniye geri sayar ve otomatik kapanır
   const hasActiveAlert = Boolean(newArrivalAlert);
   useEffect(() => {
     if (!hasActiveAlert) return;
@@ -78,7 +64,6 @@ export default function App() {
     }, 1000);
 
     const closeTimer = setTimeout(() => {
-      faultAnnouncer.cancel();
       setNewArrivalAlert(null);
     }, NEW_ARRIVAL_ALERT_SECONDS * 1000);
 
@@ -109,6 +94,9 @@ export default function App() {
 
   useEffect(() => {
     saveFontSettings(fontSettings);
+    if (typeof document !== 'undefined') {
+      document.body.style.backgroundColor = fontSettings.backgroundColor;
+    }
   }, [fontSettings]);
 
   // Bu oturumda anlık olarak canlı düşen arızaların kimlikleri
@@ -136,12 +124,11 @@ export default function App() {
         markSync();
 
         // Eğer anlık yeni bir veya daha fazla arıza eklendiyse:
-        // Yeni arıza bildirimini 20 saniye süreyle aç ve sesli uyarıyı başlat
+        // Yeni arıza bildirimini ekranın ortasında 20 saniye geri sayım modalıyla aç (sesli okuma kapalı)
         if (newlyAddedItems.length > 0) {
           const newest = newlyAddedItems[newlyAddedItems.length - 1];
           setNewArrivalAlert(newest);
           setAlertTriggerSeq((n) => n + 1);
-          faultAnnouncer.announceFault(newest, 5);
 
           setSessionNewArrivalIds((prev) => {
             const next = new Set(prev);
@@ -158,16 +145,14 @@ export default function App() {
           if (newest) {
             setNewArrivalAlert(newest);
             setAlertTriggerSeq((n) => n + 1);
-            faultAnnouncer.announceFault(newest, 5);
           }
         }
 
-        // Eğer ekrandaki bildirimdeki arıza kapatıldıysa bildirimi ve sesi hemen kaldır
+        // Eğer ekrandaki bildirimdeki arıza kapatıldıysa modalı hemen kapat
         setNewArrivalAlert((curr) => {
           if (!curr) return null;
           const updated = data.find((d) => d.id === curr.id);
           if (updated && isFaultClosed(updated)) {
-            faultAnnouncer.cancel();
             return null;
           }
           return updated || curr;
@@ -428,11 +413,20 @@ export default function App() {
           transformOrigin: 'top left',
         };
 
+  const lightBg = isLightColor(fontSettings.backgroundColor);
+  const thBgStyle = { backgroundColor: fontSettings.backgroundColor };
+  const thBorderClass = lightBg ? 'border-black/25' : 'border-white/20';
+
   return (
-    <div className="relative w-screen h-screen bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
+    <div
+      style={{ backgroundColor: fontSettings.backgroundColor }}
+      className={`relative w-screen h-screen font-sans select-none overflow-hidden transition-colors duration-200 ${
+        lightBg ? 'text-black' : 'text-slate-100'
+      }`}
+    >
       <div
-        style={scaledDashboardStyle}
-        className="flex flex-col overflow-hidden bg-slate-950"
+        style={{ ...scaledDashboardStyle, backgroundColor: fontSettings.backgroundColor }}
+        className="flex flex-col overflow-hidden transition-colors duration-200"
       >
       {/* ÜST MENÜ: Kompakt, köşeli, temel göstergeler */}
       <TvHeader
@@ -450,97 +444,8 @@ export default function App() {
         onToggleDevreden={() => setIsDevredenOpen((prev) => !prev)}
         isSettingsOpen={isSettingsOpen}
         onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
+        backgroundColor={fontSettings.backgroundColor}
       />
-
-      {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (20 Saniye Gösterilir ve Otomatik Kapanır) */}
-      {newArrivalAlert && (
-        <div className="bg-red-600 text-white px-3 py-1.5 flex items-center justify-between gap-3 border-b-2 border-black rounded-none shrink-0 z-30 shadow-lg">
-          <div className="flex items-center gap-2.5 min-w-0 flex-wrap sm:flex-nowrap">
-            <span className="bg-black text-yellow-300 text-xs font-black uppercase px-2 py-0.5 rounded-none tracking-wider shrink-0 flex items-center gap-1.5">
-              <span>⚡ YENİ İŞ İSTEK BİLDİRİMİ GELDİ</span>
-              <span className="bg-yellow-400 text-black text-[10px] px-1.5 py-0.2 rounded-none font-mono font-black tracking-normal">
-                {alertRemainingSec} sn
-              </span>
-              {announcerStatus.isPlaying && (
-                <span className="bg-red-700 text-white text-[10px] px-1.5 py-0.2 rounded-none font-mono tracking-normal">
-                  🔊 ANONS: {announcerStatus.currentRepeat}/{announcerStatus.totalRepeats}
-                </span>
-              )}
-            </span>
-            <span className="text-xs font-mono text-slate-200 shrink-0">
-              {formatTimeOnly(newArrivalAlert.createdAt)}
-            </span>
-            <span className="text-xs font-black truncate text-white">
-              Makine Adı: <span className="text-yellow-200">{newArrivalAlert.machine}</span>
-            </span>
-            <span className="text-xs font-bold text-white/95 shrink-0">
-              • Arıza Türü: <span className="text-yellow-100">{newArrivalAlert.jobType}</span>
-            </span>
-            {(() => {
-              const { anaBakimci: alertAna, yardimciBakimcilar: alertYardimcilar } = getActiveTechnicians(newArrivalAlert);
-              return (
-                <>
-                  {alertAna && (
-                    <span className="text-xs font-bold text-cyan-200 shrink-0">
-                      • Ana Bakımcı: {formatShortName(alertAna)}
-                    </span>
-                  )}
-                  {alertYardimcilar.length > 0 && (
-                    <span className="text-xs font-bold text-amber-200 shrink-0">
-                      • Yardımcı: {alertYardimcilar.map((h) => formatShortName(h)).join(', ')}
-                    </span>
-                  )}
-                </>
-              );
-            })()}
-            <span className="text-xs text-white/95 truncate max-w-xs sm:max-w-md lg:max-w-lg">
-              • Açıklama: <span className="text-slate-100 font-semibold">{newArrivalAlert.description || 'Belirtilmedi'}</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {announcerStatus.isPlaying ? (
-              <button
-                onClick={() => faultAnnouncer.cancel()}
-                className="px-2 py-0.5 rounded-none bg-black text-yellow-300 font-bold text-xs hover:bg-slate-900 transition-colors border border-yellow-400/40 uppercase"
-                title="Sesli anonsu sustur"
-              >
-                Sesi Sustur
-              </button>
-            ) : (
-              <button
-                onClick={() => {
-                  setAlertTriggerSeq((n) => n + 1);
-                  faultAnnouncer.announceFault(newArrivalAlert, 5);
-                }}
-                className="px-2 py-0.5 rounded-none bg-black text-amber-300 font-bold text-xs hover:bg-slate-900 transition-colors border border-amber-400/40 uppercase"
-                title="Sesli anonsu tekrar başlat"
-              >
-                Tekrar Oku
-              </button>
-            )}
-            <button
-              onClick={() => {
-                faultAnnouncer.cancel();
-                setSelectedAriza(newArrivalAlert);
-              }}
-              className="px-2.5 py-0.5 rounded-none bg-black text-white font-black text-xs hover:bg-slate-900 transition-colors border border-white/20 uppercase"
-            >
-              Görüntüle
-            </button>
-            <button
-              onClick={() => {
-                faultAnnouncer.cancel();
-                setNewArrivalAlert(null);
-              }}
-              className="p-1 hover:bg-black/30 rounded-none transition-colors text-white"
-              title="Bildirimi Kapat"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ANA GÖVDE: SOLDA OPERATÖRLER (AŞAĞI DOĞRU), SAĞDA ARIZA TABLOSU */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -551,6 +456,7 @@ export default function App() {
           onSelectAriza={(a) => setSelectedAriza(a)}
           fontSize={fontSettings.operatorFontSize}
           fontWeight={fontSettings.operatorFontWeight}
+          backgroundColor={fontSettings.backgroundColor}
         />
 
         {/* ANA TABLO LİSTESİ: EXCEL GİBİ ÇİZGİLİ, EN GENİŞE GÖRE OTO UYARLANAN HİZALI SÜTUNLAR */}
@@ -558,6 +464,7 @@ export default function App() {
           ref={scrollContainerRef}
           style={
             {
+              backgroundColor: fontSettings.backgroundColor,
               '--ariza-main-fs': `${fontSettings.arizaRowFontSize}px`,
               '--ariza-sec-fs': `${Math.max(4, Math.round(fontSettings.arizaRowFontSize * 0.85))}px`,
               '--ariza-badge-fs': `${Math.max(4, Math.round(fontSettings.arizaRowFontSize * 0.85))}px`,
@@ -565,37 +472,37 @@ export default function App() {
               '--ariza-head-fs': `${Math.max(6, Math.min(28, Math.round(fontSettings.arizaRowFontSize * 0.85)))}px`,
             } as React.CSSProperties
           }
-          className="flex-1 min-w-0 overflow-auto bg-slate-950 flex flex-col justify-between scroll-smooth"
+          className="flex-1 min-w-0 overflow-auto flex flex-col justify-between scroll-smooth transition-colors duration-200"
         >
         <div className="w-full flex-1 flex flex-col justify-between min-h-full">
           {/* 1. AKTİF / BUGÜNÜN AÇIK ARIZALARI TABLOSU (EN ÜSTTE) */}
           <div className="w-full">
-            <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
+            <table className={`w-full border-collapse border text-left table-auto ${thBorderClass}`}>
               {/* EXCEL BAŞLIK SATIRI (Sabit Yapışkan, Çizgili Hücreler, Oto Genişlik + Max Açıklama) */}
-              <thead className="sticky top-0 z-20 bg-slate-900 shadow-md">
-                <tr className="text-slate-300 uppercase text-[length:var(--ariza-head-fs)] font-bold leading-none">
-                  <th className="w-px border border-slate-700/90 px-2 py-1 text-left text-amber-300 font-black tracking-wide whitespace-nowrap bg-slate-900">
+              <thead style={thBgStyle} className="sticky top-0 z-20 shadow-md">
+                <tr className={`uppercase text-[length:var(--ariza-head-fs)] font-bold leading-none ${lightBg ? 'text-black' : 'text-slate-200'}`}>
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2 py-1 text-left font-black tracking-wide whitespace-nowrap ${lightBg ? 'text-black' : 'text-amber-300'}`}>
                     DURUM
                   </th>
-                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
                     MAKİNE
                   </th>
-                  <th className="w-full min-w-[140px] border border-slate-700/90 px-2 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-full min-w-[140px] border ${thBorderClass} px-2 py-1 text-left font-black tracking-tight whitespace-nowrap ${lightBg ? 'text-black' : 'text-white'}`}>
                     İŞ AÇIKLAMASI
                   </th>
-                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     ARIZA TÜRÜ
                   </th>
-                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     ARIZAYI AÇAN
                   </th>
-                  <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2.5 py-1 text-left font-bold whitespace-nowrap`}>
                     BAKIMCILAR (ANA / YRD)
                   </th>
-                  <th className="w-px border border-slate-700/90 px-2 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-2 py-1 text-left font-bold whitespace-nowrap`}>
                     AÇILMA SAATİ
                   </th>
-                  <th className="w-px border border-slate-700/90 px-1 py-1 text-center text-slate-400 font-bold text-[9px] whitespace-nowrap bg-slate-900">
+                  <th style={thBgStyle} className={`w-px border ${thBorderClass} px-1 py-1 text-center font-bold text-[9px] whitespace-nowrap`}>
                     DETAY
                   </th>
                 </tr>
@@ -604,10 +511,12 @@ export default function App() {
               {/* TABLO GÖVDESİ */}
               <tbody>
                 {activeArizalar.length === 0 ? (
-                  <tr className="bg-slate-950">
+                  <tr style={thBgStyle}>
                     <td
                       colSpan={8}
-                      className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
+                      className={`p-2.5 text-center text-[10.5px] font-bold uppercase tracking-wider border ${thBorderClass} ${
+                        lightBg ? 'text-black/60' : 'text-slate-400'
+                      }`}
                     >
                       Şu an bugüne ait bekleyen veya işlem gören açık arıza kaydı bulunmuyor.
                     </td>
@@ -619,6 +528,7 @@ export default function App() {
                       ariza={ariza}
                       isOld={false}
                       isNewArrival={sessionNewArrivalIds.has(ariza.id)}
+                      isLightBg={lightBg}
                       onSelect={(a) => setSelectedAriza(a)}
                     />
                   ))
@@ -633,22 +543,33 @@ export default function App() {
               type="button"
               onClick={() => setIsDevredenOpen((prev) => !prev)}
               aria-expanded={isDevredenOpen}
-              className="w-full bg-slate-900 hover:bg-slate-800/95 active:bg-slate-800 border-y-2 border-amber-500/80 text-[11px] font-bold uppercase text-amber-400 px-2.5 py-1 flex items-center justify-between gap-2 tracking-wider shadow-xs cursor-pointer transition-colors"
+              style={thBgStyle}
+              className={`w-full border-y-2 text-[11px] font-bold uppercase px-2.5 py-1 flex items-center justify-between gap-2 tracking-wider shadow-xs cursor-pointer transition-colors ${
+                lightBg
+                  ? 'border-black/40 text-black hover:brightness-95'
+                  : 'border-amber-500/80 text-amber-400 hover:brightness-110'
+              }`}
             >
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center justify-center w-4 h-4 bg-amber-500/20 border border-amber-400/70 text-amber-300 shrink-0">
+                <span
+                  className={`inline-flex items-center justify-center w-4 h-4 border shrink-0 ${
+                    lightBg
+                      ? 'bg-black/10 border-black/40 text-black'
+                      : 'bg-amber-500/20 border-amber-400/70 text-amber-300'
+                  }`}
+                >
                   {isDevredenOpen ? (
                     <ChevronDown className="w-3.5 h-3.5" />
                   ) : (
                     <ChevronUp className="w-3.5 h-3.5" />
                   )}
                 </span>
-                <span className="font-black text-amber-300">
+                <span className={`font-black ${lightBg ? 'text-black' : 'text-amber-300'}`}>
                   SARKAN / DEVREDEN ARIZALAR & PLANLI BAKIMLAR ({devredenArizalar.length} KAYIT)
                 </span>
                 {devredenInterventionCount > 0 && (
                   <span className="inline-flex items-center gap-1 bg-cyan-950 text-cyan-300 border border-cyan-400/80 px-1.5 py-0.2 text-[9.5px] font-black">
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-andon-blink" />
                     {devredenInterventionCount} MÜDAHALE
                   </span>
                 )}
@@ -666,10 +587,16 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[9.5px] font-mono text-slate-400 hidden sm:inline">
+                <span className={`text-[9.5px] font-mono hidden sm:inline ${lightBg ? 'text-black/70' : 'text-slate-300'}`}>
                   İŞ TÜRÜNE GÖRE GRUPLU
                 </span>
-                <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/70 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                <span
+                  className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[10px] font-black ${
+                    lightBg
+                      ? 'bg-black text-white border-black'
+                      : 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                  }`}
+                >
                   {isDevredenOpen ? 'GİZLE' : 'AÇ'}
                   {isDevredenOpen ? (
                     <ChevronDown className="w-3 h-3" />
@@ -681,13 +608,15 @@ export default function App() {
             </button>
 
             {isDevredenOpen && (
-              <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
+              <table className={`w-full border-collapse border text-left table-auto ${thBorderClass}`}>
                 <tbody>
                   {devredenGroups.length === 0 ? (
-                    <tr className="bg-slate-950">
+                    <tr style={thBgStyle}>
                       <td
                         colSpan={8}
-                        className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
+                        className={`p-2.5 text-center text-[10.5px] font-bold uppercase tracking-wider border ${thBorderClass} ${
+                          lightBg ? 'text-black/60' : 'text-slate-400'
+                        }`}
                       >
                         Devreden açık arıza veya planlı bakım bulunmuyor.
                       </td>
@@ -700,11 +629,12 @@ export default function App() {
                           {/* İş Türü Grup Başlık Satırı (Tıklanabilir Açılır/Kapanır) */}
                           <tr
                             onClick={() => toggleDevredenGroup(group.key)}
-                            className="bg-slate-900 hover:bg-slate-800 cursor-pointer select-none"
+                            style={thBgStyle}
+                            className="cursor-pointer select-none hover:brightness-95"
                           >
                             <td
                               colSpan={8}
-                              className="border-y-2 border-slate-700 px-2.5 py-1"
+                              className={`border-y-2 px-2.5 py-1 ${thBorderClass}`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-2">
@@ -714,11 +644,11 @@ export default function App() {
                                   >
                                     {group.name}
                                   </span>
-                                  <span className="text-[length:var(--ariza-head-fs)] font-mono font-black text-slate-300">
+                                  <span className={`text-[length:var(--ariza-head-fs)] font-mono font-black ${lightBg ? 'text-black' : 'text-slate-200'}`}>
                                     ({group.items.length} KAYIT)
                                   </span>
                                 </div>
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-slate-400">
+                                <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase ${lightBg ? 'text-black/75' : 'text-slate-300'}`}>
                                   {isGroupCollapsed ? 'GÖSTER' : 'GİZLE'}
                                   {isGroupCollapsed ? (
                                     <ChevronDown className="w-3.5 h-3.5" />
@@ -738,6 +668,7 @@ export default function App() {
                                 ariza={ariza}
                                 isOld={true}
                                 isNewArrival={sessionNewArrivalIds.has(ariza.id)}
+                                isLightBg={lightBg}
                                 onSelect={(a) => setSelectedAriza(a)}
                               />
                             ))}
@@ -753,6 +684,150 @@ export default function App() {
         </main>
       </div>
       </div>
+
+      {/* YENİ GELEN ARIZA UYARI MODALI (Ekranın Ortasında 20 Saniye Geri Sayar ve Otomatik Kapanır) */}
+      {newArrivalAlert && (() => {
+        const alertJobCfg = getJobTypeConfig(newArrivalAlert.jobType);
+        const { anaBakimci: alertAna, yardimciBakimcilar: alertYardimcilar } = getActiveTechnicians(newArrivalAlert);
+        const progressPct = Math.max(0, Math.min(100, (alertRemainingSec / NEW_ARRIVAL_ALERT_SECONDS) * 100));
+
+        return (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Yeni Arıza Bildirimi"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-xs"
+          >
+            <div className="w-full max-w-2xl bg-slate-950 border-4 border-red-600 shadow-[0_0_50px_rgba(220,38,38,0.55)] overflow-hidden flex flex-col">
+              {/* Üst Alarm Başlığı + 20 Saniye Geri Sayım */}
+              <div className="bg-red-600 text-white px-5 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AlertTriangle className="w-6 h-6 text-yellow-300 shrink-0 animate-pulse" />
+                  <span className="text-base sm:text-lg font-black uppercase tracking-wider truncate">
+                    YENİ ARIZA BİLDİRİMİ GELDİ
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="bg-black text-[#FFD700] border-2 border-[#FFD700] px-3 py-1 font-mono text-lg sm:text-xl font-black leading-none tracking-wider">
+                    {alertRemainingSec} sn
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNewArrivalAlert(null)}
+                    className="p-1.5 bg-black/40 hover:bg-black/70 text-white transition-colors cursor-pointer"
+                    title="Kapat"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 20 Saniye Geri Sayım İlerleme Çubuğu */}
+              <div className="w-full h-2 bg-slate-900 overflow-hidden">
+                <div
+                  style={{ width: `${progressPct}%` }}
+                  className="h-full bg-[#FFD700] transition-[width] duration-1000 ease-linear"
+                />
+              </div>
+
+              {/* Arıza Bilgileri */}
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                      MAKİNE ADI
+                    </div>
+                    <div className="text-2xl sm:text-3xl font-black uppercase text-white tracking-tight leading-tight mt-0.5 break-words">
+                      {newArrivalAlert.machine}
+                    </div>
+                  </div>
+                  <span
+                    style={{ backgroundColor: alertJobCfg.hex, color: alertJobCfg.textColor }}
+                    className="px-3 py-1.5 text-xs sm:text-sm font-black uppercase tracking-wider border border-black/40 shrink-0"
+                  >
+                    {newArrivalAlert.jobType || alertJobCfg.name}
+                  </span>
+                </div>
+
+                {/* İş Açıklaması */}
+                <div className="bg-slate-900 border-l-4 border-red-500 p-4">
+                  <div className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mb-1">
+                    İŞ AÇIKLAMASI
+                  </div>
+                  <div className="text-lg sm:text-xl font-black text-yellow-200 leading-snug break-words">
+                    {newArrivalAlert.description || 'Açıklama girilmedi'}
+                  </div>
+                </div>
+
+                {/* Meta Bilgiler */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+                  <div className="bg-slate-900/90 border border-slate-800 px-3 py-2">
+                    <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                      <Clock className="w-3 h-3 text-cyan-400" />
+                      <span>AÇILMA SAATİ</span>
+                    </div>
+                    <div className="font-mono font-black text-white mt-0.5">
+                      {formatTimeOnly(newArrivalAlert.createdAt)}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-900/90 border border-slate-800 px-3 py-2">
+                    <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                      <User className="w-3 h-3 text-amber-400" />
+                      <span>ARIZAYI AÇAN</span>
+                    </div>
+                    <div className="font-black text-white uppercase mt-0.5 truncate">
+                      {newArrivalAlert.userName ? formatShortName(newArrivalAlert.userName) : '-'}
+                    </div>
+                  </div>
+
+                  {(alertAna || alertYardimcilar.length > 0) && (
+                    <div className="bg-slate-900/90 border border-slate-800 px-3 py-2 col-span-2 sm:col-span-1">
+                      <div className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1">
+                        <Wrench className="w-3 h-3 text-emerald-400" />
+                        <span>BAKIMCILAR</span>
+                      </div>
+                      <div className="font-black text-cyan-300 uppercase mt-0.5 truncate">
+                        {alertAna ? formatShortName(alertAna) : ''}
+                        {alertYardimcilar.length > 0
+                          ? ` (${alertYardimcilar.map((h) => formatShortName(h)).join(', ')})`
+                          : ''}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Alt Butonlar */}
+              <div className="bg-slate-900 border-t border-slate-800 px-5 py-3 flex items-center justify-between gap-3">
+                <span className="text-xs font-mono text-slate-400">
+                  {alertRemainingSec} saniye içinde otomatik kapanacak
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = newArrivalAlert;
+                      setNewArrivalAlert(null);
+                      setSelectedAriza(target);
+                    }}
+                    className="px-4 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-black font-black text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    Detayı Görüntüle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewArrivalAlert(null)}
+                    className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    Kapat
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* YAZI BOYUTU & ANDROID TV ÖLÇEK AYARLARI MENÜSÜ (Ölçekten bağımsız net görünüm) */}
       {isSettingsOpen && (

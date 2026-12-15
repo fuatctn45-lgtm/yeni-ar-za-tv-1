@@ -1,5 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { X, RotateCcw, Minus, Plus, Type, Users, TableProperties, Tv } from 'lucide-react';
+import {
+  X,
+  RotateCcw,
+  Minus,
+  Plus,
+  Type,
+  Users,
+  TableProperties,
+  Tv,
+  Palette,
+  Check,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import {
+  BACKGROUND_COLOR_OPTIONS,
+  DEFAULT_BG_COLOR,
+  getBackgroundColorName,
+  isLightColor,
+} from '../utils/theme';
 
 export type OperatorFontWeight = 'bold' | 'thin';
 
@@ -8,6 +27,7 @@ export interface FontSettings {
   operatorFontSize: number; // 4 - 60 (px)
   operatorFontWeight: OperatorFontWeight; // 'bold' (Kalın) | 'thin' (İnce)
   arizaRowFontSize: number; // 4 - 60 (px)
+  backgroundColor: string; // Ekran arka plan rengi (#HEX)
 }
 
 export const MIN_FONT_SIZE = 4;
@@ -37,6 +57,7 @@ export function getDefaultFontSettings(): FontSettings {
     operatorFontSize: 12,
     operatorFontWeight: 'bold',
     arizaRowFontSize: 13,
+    backgroundColor: DEFAULT_BG_COLOR,
   };
 }
 
@@ -45,6 +66,7 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   operatorFontSize: 12,
   operatorFontWeight: 'bold',
   arizaRowFontSize: 13,
+  backgroundColor: DEFAULT_BG_COLOR,
 };
 
 const STORAGE_KEY = 'andon_tv_font_settings_v2';
@@ -58,6 +80,12 @@ export function clampFontSize(value: number, fallback: number): number {
 export function clampScreenScale(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.min(MAX_SCREEN_SCALE, Math.max(MIN_SCREEN_SCALE, Math.round(value)));
+}
+
+function sanitizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim().toUpperCase();
+  return /^#[0-9A-F]{6}$/.test(trimmed) ? trimmed : fallback;
 }
 
 export function loadFontSettings(): FontSettings {
@@ -81,6 +109,7 @@ export function loadFontSettings(): FontSettings {
         Number(parsed?.arizaRowFontSize),
         defaults.arizaRowFontSize
       ),
+      backgroundColor: sanitizeHexColor(parsed?.backgroundColor, defaults.backgroundColor),
     };
   } catch {
     return defaults;
@@ -124,6 +153,10 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   const [scaleDraft, setScaleDraft] = useState<string>(String(settings.screenScale));
   const [opDraft, setOpDraft] = useState<string>(String(settings.operatorFontSize));
   const [arizaDraft, setArizaDraft] = useState<string>(String(settings.arizaRowFontSize));
+  const [isColorDropdownOpen, setIsColorDropdownOpen] = useState<boolean>(false);
+
+  const lightBg = isLightColor(settings.backgroundColor);
+  const selectedColorName = getBackgroundColorName(settings.backgroundColor);
 
   useEffect(() => {
     setScaleDraft(String(settings.screenScale));
@@ -193,20 +226,38 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     <div
       role="dialog"
       aria-label="Android TV ve Yazı Boyutu Ayarları"
-      className="fixed top-3 right-3 z-50 w-[310px] sm:w-[375px] max-h-[92vh] overflow-y-auto bg-slate-950/98 border-2 border-cyan-500/85 shadow-2xl text-slate-100 select-none"
+      style={{ backgroundColor: settings.backgroundColor }}
+      className={`fixed top-3 right-3 z-50 w-[310px] sm:w-[375px] max-h-[92vh] overflow-y-auto border-2 shadow-2xl select-none transition-colors duration-200 ${
+        lightBg
+          ? 'border-black/60 text-black'
+          : 'border-cyan-500/85 text-slate-100'
+      }`}
     >
       {/* Başlık */}
-      <div className="bg-slate-900 border-b border-slate-700 px-3 py-2 flex items-center justify-between gap-2 sticky top-0 z-10">
+      <div
+        style={{ backgroundColor: settings.backgroundColor }}
+        className={`border-b px-3 py-2 flex items-center justify-between gap-2 sticky top-0 z-10 ${
+          lightBg ? 'border-black/20' : 'border-white/15'
+        }`}
+      >
         <div className="flex items-center gap-2">
-          <Type className="w-4 h-4 text-cyan-400 shrink-0" />
-          <span className="text-xs font-black uppercase tracking-wider text-white">
+          <Type className={`w-4 h-4 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
+          <span
+            className={`text-xs font-black uppercase tracking-wider ${
+              lightBg ? 'text-black' : 'text-white'
+            }`}
+          >
             TV ÖLÇEK & YAZI AYARLARI
           </span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+          className={`p-1 border transition-colors cursor-pointer ${
+            lightBg
+              ? 'bg-black/10 hover:bg-black/20 text-black border-black/25'
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+          }`}
           title="Kapat (ESC)"
         >
           <X className="w-3.5 h-3.5" />
@@ -217,7 +268,11 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
       <div className="p-3 space-y-3">
         {/* Hızlı Android TV / PC Ön Ayarları */}
         <div className="space-y-1.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div
+            className={`text-[10px] font-bold uppercase tracking-wider ${
+              lightBg ? 'text-black/75' : 'text-slate-300'
+            }`}
+          >
             Hızlı Ekran Modu (Android TV / PC)
           </div>
           <div className="grid grid-cols-4 gap-1.5">
@@ -491,14 +546,127 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
             <span>{MAX_FONT_SIZE} px</span>
           </div>
         </div>
+
+        {/* 4. Arka Plan Rengi Seçimi (Açılır Liste + Tüm Renkler + Özel Renk) */}
+        <div className="bg-slate-900/90 border border-slate-700/90 p-2.5 space-y-2 text-slate-100">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-black uppercase text-purple-300 tracking-wide">
+              <Palette className="w-3.5 h-3.5 shrink-0" />
+              <span>Arka Plan Rengi</span>
+            </div>
+            {settings.backgroundColor.toUpperCase() !== DEFAULT_BG_COLOR.toUpperCase() && (
+              <button
+                type="button"
+                onClick={() => {
+                  onChange({ ...settings, backgroundColor: DEFAULT_BG_COLOR });
+                  setIsColorDropdownOpen(false);
+                }}
+                className="text-[10px] font-bold uppercase text-slate-300 hover:text-white bg-slate-950 border border-slate-700 px-1.5 py-0.5 cursor-pointer"
+                title="Varsayılan koyu renge dön"
+              >
+                Varsayılan
+              </button>
+            )}
+          </div>
+
+          {/* Açılır Renk Listesi Tetikleyici + Özel Renk Seçici */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsColorDropdownOpen((prev) => !prev)}
+              aria-expanded={isColorDropdownOpen}
+              className="flex-1 h-9 px-2.5 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  style={{ backgroundColor: settings.backgroundColor }}
+                  className="w-5 h-5 shrink-0 border border-white/40 shadow-xs"
+                />
+                <span className="text-xs font-bold text-white truncate">
+                  {selectedColorName}
+                </span>
+                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                  ({settings.backgroundColor})
+                </span>
+              </div>
+              {isColorDropdownOpen ? (
+                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+              )}
+            </button>
+
+            <label
+              className="h-9 px-2 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center gap-1 cursor-pointer shrink-0"
+              title="İstediğiniz herhangi bir özel rengi seçin"
+            >
+              <input
+                type="color"
+                value={settings.backgroundColor}
+                onChange={(e) =>
+                  onChange({ ...settings, backgroundColor: e.target.value.toUpperCase() })
+                }
+                className="w-5 h-5 bg-transparent border-0 p-0 cursor-pointer"
+                aria-label="Özel Arka Plan Rengi Seç"
+              />
+              <span className="text-[10px] font-bold uppercase text-slate-300">Özel</span>
+            </label>
+          </div>
+
+          {/* Açılır Liste İçeriği (Tüm Renkler) */}
+          {isColorDropdownOpen && (
+            <div className="max-h-56 overflow-y-auto bg-slate-950 border border-slate-700 divide-y divide-slate-800/80">
+              {BACKGROUND_COLOR_OPTIONS.map((color) => {
+                const isSelected =
+                  settings.backgroundColor.toUpperCase() === color.hex.toUpperCase();
+                return (
+                  <button
+                    key={color.hex}
+                    type="button"
+                    onClick={() => {
+                      onChange({ ...settings, backgroundColor: color.hex });
+                      setIsColorDropdownOpen(false);
+                    }}
+                    className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-cyan-500/20 text-white'
+                        : 'hover:bg-slate-900 text-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        style={{ backgroundColor: color.hex }}
+                        className="w-5 h-5 shrink-0 border border-white/40 shadow-xs"
+                      />
+                      <span className="text-xs font-bold truncate">{color.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-mono text-slate-400">{color.hex}</span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-cyan-400" />}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Alt İşlem Çubuğu */}
-      <div className="bg-slate-900/90 border-t border-slate-800 px-3 py-2 flex items-center justify-between gap-2 sticky bottom-0">
+      <div
+        style={{ backgroundColor: settings.backgroundColor }}
+        className={`border-t px-3 py-2 flex items-center justify-between gap-2 sticky bottom-0 ${
+          lightBg ? 'border-black/20' : 'border-white/15'
+        }`}
+      >
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-950 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-300 uppercase transition-colors cursor-pointer"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 border text-[11px] font-bold uppercase transition-colors cursor-pointer ${
+            lightBg
+              ? 'bg-black/10 hover:bg-black/20 border-black/30 text-black'
+              : 'bg-slate-950 hover:bg-slate-800 border-slate-700 text-slate-300'
+          }`}
         >
           <RotateCcw className="w-3 h-3" />
           <span>Sıfırla</span>
@@ -507,7 +675,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-black text-[11px] font-black uppercase transition-colors cursor-pointer"
+          className="px-3 py-1 bg-cyan-500 hover:bg-cyan-400 text-black text-[11px] font-black uppercase transition-colors cursor-pointer"
         >
           Tamam
         </button>

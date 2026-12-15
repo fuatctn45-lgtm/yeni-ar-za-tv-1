@@ -4,6 +4,7 @@ import { Ariza, BakimOp, Operator } from '../types';
 import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
 import { formatElapsedTime } from '../utils/date';
+import { isLightColor } from '../utils/theme';
 
 interface OperatorsSidebarProps {
   bakimOplari: BakimOp[];
@@ -13,6 +14,7 @@ interface OperatorsSidebarProps {
   onSelectAriza: (ariza: Ariza) => void;
   fontSize?: number;
   fontWeight?: 'bold' | 'thin';
+  backgroundColor?: string;
 }
 
 type DisciplineGroup = 'elektrik' | 'mekanik' | 'admin';
@@ -68,8 +70,10 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   onSelectAriza,
   fontSize = 12,
   fontWeight = 'bold',
+  backgroundColor = '#020617',
 }) => {
   const isThin = fontWeight === 'thin';
+  const lightBg = isLightColor(backgroundColor);
   const { elektrikList, mekanikList, adminList, totalOperators, busyCount } = useMemo(() => {
     const arizaById = new Map<string, Ariza>();
     allArizalar.forEach((a) => arizaById.set(a.id, a));
@@ -314,32 +318,38 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         }
         className={`transition-all ${
           op.isBusy
-            ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+            ? lightBg
+              ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-slate-950/90 hover:bg-slate-900 cursor-pointer ring-1 ring-inset ring-black/40 opacity-100'
+              : 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-black/45 hover:bg-black/60 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
             : op.isPaused
-            ? 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-slate-900/50 hover:bg-slate-800/70 cursor-pointer ring-1 ring-inset ring-slate-700/70 opacity-50 saturate-50 hover:opacity-80'
-            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-slate-950/70 opacity-40 hover:opacity-75'
+            ? lightBg
+              ? 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-black/5 hover:bg-black/10 cursor-pointer'
+              : 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-black/25 hover:bg-black/40 cursor-pointer'
+            : lightBg
+            ? 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-transparent opacity-45 hover:opacity-80'
+            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-transparent opacity-40 hover:opacity-75'
         }`}
       >
         {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
         <div className="flex items-center justify-between gap-1.5">
-          <div className={`flex items-center min-w-0 ${op.isBusy || op.isPaused ? 'gap-1.5' : 'gap-1'}`}>
+          <div className={`flex items-center min-w-0 ${op.isBusy || op.isPaused ? 'gap-1.5' : 'gap-1'} ${op.isPaused ? 'opacity-45' : ''}`}>
             {op.isBusy ? (
               <span className="relative flex h-[0.78em] w-[0.78em] shrink-0 text-[length:var(--op-active-fs)]">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
                 <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
               </span>
             ) : op.isPaused ? (
-              <Pause className="w-[0.85em] h-[0.85em] text-[length:var(--op-active-fs)] text-slate-400 fill-slate-400 shrink-0" />
+              <User className={`w-[0.95em] h-[0.95em] text-[length:var(--op-active-fs)] shrink-0 ${lightBg ? 'text-black/60' : 'text-slate-400'}`} />
             ) : (
-              <User className="w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] text-slate-600 shrink-0" />
+              <User className={`w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] shrink-0 ${lightBg ? 'text-black/60' : 'text-slate-400'}`} />
             )}
             <span
               className={`uppercase tracking-tight truncate leading-tight ${
                 op.isBusy
                   ? `text-[length:var(--op-active-fs)] text-white ${isThin ? 'font-light' : 'font-black'}`
                   : op.isPaused
-                  ? `text-[length:var(--op-active-fs)] text-slate-300 ${isThin ? 'font-light' : 'font-bold'}`
-                  : `text-[length:var(--op-passive-fs)] text-slate-400 ${isThin ? 'font-extralight' : 'font-bold'}`
+                  ? `text-[length:var(--op-active-fs)] ${lightBg ? 'text-black' : 'text-slate-300'} ${isThin ? 'font-light' : 'font-bold'}`
+                  : `text-[length:var(--op-passive-fs)] ${lightBg ? 'text-black' : 'text-slate-300'} ${isThin ? 'font-extralight' : 'font-bold'}`
               }`}
             >
               {formatShortName(op.name)}
@@ -357,29 +367,30 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             </span>
           ) : op.isPaused ? (
             <span
-              className={`shrink-0 bg-slate-950 text-slate-300 border border-dashed border-slate-500 text-[length:var(--op-badge-fs)] uppercase px-1.5 py-0.5 tracking-wide leading-none ${
-                isThin ? 'font-normal' : 'font-bold'
+              className={`shrink-0 inline-flex items-center gap-1 bg-black text-[#FFD700] border border-[#FFD700] text-[length:var(--op-badge-fs)] uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-[0_0_8px_rgba(255,215,0,0.3)] ${
+                isThin ? 'font-normal' : 'font-black'
               }`}
             >
-              DURAKLATILDI
+              <Pause className="w-[0.85em] h-[0.85em] shrink-0 fill-[#FFD700] text-[#FFD700]" />
+              <span>DURAKLATILDI</span>
             </span>
           ) : (
             <span
-              className={`shrink-0 text-slate-500 text-[length:var(--op-passive-badge-fs)] uppercase leading-none ${
-                isThin ? 'font-extralight' : 'font-semibold'
-              }`}
+              className={`shrink-0 text-[length:var(--op-passive-badge-fs)] uppercase leading-none ${
+                lightBg ? 'text-black/75' : 'text-slate-400'
+              } ${isThin ? 'font-extralight' : 'font-semibold'}`}
             >
               MÜSAİT
             </span>
           )}
         </div>
 
-        {/* 2. Satır: Müdahalede veya Duraklatıldı ise hangi makinede olduğu net şekilde görünür */}
+        {/* 2. Satır: Müdahalede veya Duraklatıldı ise hangi makinede olduğu görünür (Duraklatıldıysa pasif/soluk) */}
         {(op.isBusy || op.isPaused) && op.activeMachineName && (
-          <div className="mt-1 pl-4 flex flex-col gap-0.5">
+          <div className={`mt-1 pl-4 flex flex-col gap-0.5 ${op.isPaused ? 'opacity-40' : ''}`}>
             <div
               className={`text-[length:var(--op-machine-fs)] uppercase leading-tight truncate ${
-                op.isPaused ? 'text-slate-300' : 'text-cyan-200'
+                op.isPaused ? 'text-slate-400' : 'text-cyan-200'
               } ${isThin ? 'font-light' : 'font-extrabold'}`}
             >
               {op.activeMachineName}
@@ -387,7 +398,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             {(primaryAriza?.description || primaryAriza?.jobType || primaryAriza?.breakReason || elapsed) && (
               <div className="flex items-center justify-between gap-1 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
                 <span
-                  className={`truncate font-sans ${op.isPaused ? 'text-slate-400' : 'text-slate-300'} ${
+                  className={`truncate font-sans ${op.isPaused ? 'text-slate-500' : 'text-slate-300'} ${
                     isThin ? 'font-extralight' : 'font-medium'
                   }`}
                 >
@@ -397,7 +408,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                 </span>
                 {elapsed && (
                   <span
-                    className={`shrink-0 ${op.isPaused ? 'text-slate-400' : 'text-cyan-300'} ${
+                    className={`shrink-0 ${op.isPaused ? 'text-slate-500' : 'text-cyan-300'} ${
                       isThin ? 'font-light' : 'font-bold'
                     }`}
                   >
@@ -426,18 +437,29 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     '--op-passive-badge-fs': `${Math.max(4, Math.round(fontSize * 0.62))}px`,
     '--op-group-fs': `${Math.max(4, Math.round(fontSize * 0.88))}px`,
     width: `${Math.min(540, Math.max(110, Math.round(fontSize * 17)))}px`,
+    backgroundColor,
   } as React.CSSProperties;
 
   return (
     <aside
       style={sidebarStyle}
-      className="max-w-[44vw] shrink-0 bg-slate-950 border-r-2 border-slate-800 flex flex-col select-none overflow-hidden transition-[width] duration-150"
+      className={`max-w-[44vw] shrink-0 border-r-2 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-150 ${
+        lightBg ? 'border-black/25' : 'border-white/15'
+      }`}
     >
       {/* Sol Panel Başlığı */}
-      <div className="bg-slate-900 border-b border-slate-700/90 px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0">
+      <div
+        className={`border-b px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0 ${
+          lightBg ? 'bg-black/10 border-black/25' : 'bg-black/30 border-white/15'
+        }`}
+      >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Wrench className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span className="text-[11px] font-black uppercase tracking-wide text-white truncate">
+          <Wrench className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
+          <span
+            className={`text-[11px] font-black uppercase tracking-wide truncate ${
+              lightBg ? 'text-black' : 'text-white'
+            }`}
+          >
             BAKIM OPLARI
           </span>
         </div>
@@ -445,7 +467,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           className={`px-1.5 py-0.5 text-[10px] font-mono font-black border shrink-0 ${
             busyCount > 0
               ? 'bg-cyan-950 text-cyan-300 border-cyan-400/70'
-              : 'bg-slate-950 text-slate-400 border-slate-700'
+              : lightBg
+              ? 'bg-black/10 text-black border-black/25'
+              : 'bg-black/40 text-slate-300 border-white/15'
           }`}
           title="Müdahaledeki Operatör / Toplam Operatör"
         >
@@ -456,13 +480,13 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       {/* Veritabanı bakimOplari Disiplinine Göre Gruplanmış Aşağı Doğru Liste */}
       <div className="flex-1 overflow-y-auto">
         {totalOperators === 0 ? (
-          <div className="p-3 text-center text-[10px] font-bold text-slate-500 uppercase">
+          <div className={`p-3 text-center text-[10px] font-bold uppercase ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
             Operatör verisi yükleniyor...
           </div>
         ) : (
           <>
             {/* 1. ELEKTRİK GRUBU */}
-            <div className="border-b-2 border-slate-800">
+            <div className={`border-b-2 ${lightBg ? 'border-black/20' : 'border-white/15'}`}>
               <div className="bg-[#FFFF00] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Zap className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0 fill-black" />
@@ -477,9 +501,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                 )}
               </div>
 
-              <div className="divide-y divide-slate-800/80">
+              <div className={`divide-y ${lightBg ? 'divide-black/15' : 'divide-white/10'}`}>
                 {elektrikList.length === 0 ? (
-                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-slate-500 text-center">
+                  <div className={`px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
                     Kayıtlı elektrik operatörü yok
                   </div>
                 ) : (
@@ -489,7 +513,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             </div>
 
             {/* 2. MEKANİK GRUBU */}
-            <div className="border-b-2 border-slate-800">
+            <div className={`border-b-2 ${lightBg ? 'border-black/20' : 'border-white/15'}`}>
               <div className="bg-[#00FFFF] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Wrench className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0" />
@@ -504,9 +528,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                 )}
               </div>
 
-              <div className="divide-y divide-slate-800/80">
+              <div className={`divide-y ${lightBg ? 'divide-black/15' : 'divide-white/10'}`}>
                 {mekanikList.length === 0 ? (
-                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-slate-500 text-center">
+                  <div className={`px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
                     Kayıtlı mekanik operatörü yok
                   </div>
                 ) : (
@@ -517,7 +541,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
 
             {/* 3. YÖNETİCİ / ADMİN GRUBU */}
             {adminList.length > 0 && (
-              <div className="border-b-2 border-slate-800">
+              <div className={`border-b-2 ${lightBg ? 'border-black/20' : 'border-white/15'}`}>
                 <div className="bg-slate-800 text-slate-100 px-2.5 py-1 flex items-center justify-between gap-1 border-y border-slate-700 sticky top-0 z-10">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Shield className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] text-amber-400 shrink-0" />
@@ -532,7 +556,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                   )}
                 </div>
 
-                <div className="divide-y divide-slate-800/80">
+                <div className={`divide-y ${lightBg ? 'divide-black/15' : 'divide-white/10'}`}>
                   {adminList.map((op) => renderOperatorRow(op, '#f59e0b'))}
                 </div>
               </div>
@@ -542,10 +566,14 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       </div>
 
       {/* Alt Özet Çubuğu */}
-      <div className="bg-slate-900/90 border-t border-slate-800 px-2.5 py-1 flex items-center justify-between text-[9.5px] font-bold uppercase shrink-0">
-        <span className="text-[#FFFF00]">ELK: {elektrikList.length}</span>
-        <span className="text-[#00FFFF]">MEK: {mekanikList.length}</span>
-        <span className="text-emerald-400">MÜD: {busyCount}</span>
+      <div
+        className={`border-t px-2.5 py-1 flex items-center justify-between text-[9.5px] font-bold uppercase shrink-0 ${
+          lightBg ? 'bg-black/10 border-black/25 text-black' : 'bg-black/30 border-white/15'
+        }`}
+      >
+        <span className={lightBg ? 'text-black' : 'text-[#FFFF00]'}>ELK: {elektrikList.length}</span>
+        <span className={lightBg ? 'text-black' : 'text-[#00FFFF]'}>MEK: {mekanikList.length}</span>
+        <span className={lightBg ? 'text-emerald-900' : 'text-emerald-400'}>MÜD: {busyCount}</span>
       </div>
     </aside>
   );

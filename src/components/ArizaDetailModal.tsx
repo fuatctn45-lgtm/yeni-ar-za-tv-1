@@ -74,7 +74,7 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                       : isWaitingService
                       ? 'bg-violet-950 text-violet-300 border-violet-400'
                       : isPaused
-                      ? 'bg-slate-900 text-slate-300 border-dashed border-slate-400'
+                      ? 'bg-black text-[#FFD700] border-[#FFD700]'
                       : isUnderIntervention
                       ? 'bg-sky-950 text-cyan-300 border-cyan-400'
                       : isHandedOver
@@ -85,7 +85,7 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
                   }`}
                 >
                   {isPaused ? (
-                    <Pause className="w-3 h-3 shrink-0 fill-slate-300 text-slate-300" />
+                    <Pause className="w-3 h-3 shrink-0 fill-[#FFD700] text-[#FFD700]" />
                   ) : (
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
@@ -207,28 +207,28 @@ export const ArizaDetailModal: React.FC<ArizaDetailModalProps> = ({
               </div>
             </div>
           ) : isPaused ? (
-            <div className="p-4 rounded-xl bg-slate-900/75 border-2 border-dashed border-slate-500 text-slate-300 space-y-2 shadow-lg">
+            <div className="p-4 rounded-xl bg-black/85 border-2 border-[#FFD700] text-[#FFD700] space-y-2 shadow-lg">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-2.5">
-                  <Pause className="w-4 h-4 fill-slate-300 text-slate-300 shrink-0" />
+                  <Pause className="w-4 h-4 fill-[#FFD700] text-[#FFD700] shrink-0" />
                   <span className="font-black text-sm tracking-wide">
                     DURAKLATILDI{ariza.breakReason ? ` • ${ariza.breakReason.toLocaleUpperCase('tr-TR')}` : ''}
                   </span>
                 </div>
                 {ariza.breakPausedAt && (
-                  <span className="text-xs font-mono text-slate-400">
+                  <span className="text-xs font-mono text-[#FFD700]/80">
                     Duraklatma: {formatDateFull(ariza.breakPausedAt)}
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#FFD700]/30 text-xs">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-slate-400 font-bold">Ana Bakımcı:</span>
+                  <span className="text-[#FFD700] font-bold">Ana Bakımcı:</span>
                   <span className="text-white font-extrabold uppercase">{anaBakimci || 'Atanmadı'}</span>
                 </div>
                 {ariza.breakReason && (
                   <div className="flex items-center gap-1.5">
-                    <span className="text-slate-400 font-bold">Duraklatma Nedeni:</span>
+                    <span className="text-[#FFD700] font-bold">Duraklatma Nedeni:</span>
                     <span className="text-white font-extrabold">{ariza.breakReason}</span>
                   </div>
                 )}
