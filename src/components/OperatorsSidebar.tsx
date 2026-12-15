@@ -12,6 +12,7 @@ interface OperatorsSidebarProps {
   allArizalar: Ariza[];
   onSelectAriza: (ariza: Ariza) => void;
   fontSize?: number;
+  fontWeight?: 'bold' | 'thin';
 }
 
 type DisciplineGroup = 'elektrik' | 'mekanik' | 'admin';
@@ -65,7 +66,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   allArizalar,
   onSelectAriza,
   fontSize = 12,
+  fontWeight = 'bold',
 }) => {
+  const isThin = fontWeight === 'thin';
   const { elektrikList, mekanikList, adminList, totalOperators, busyCount } = useMemo(() => {
     const arizaById = new Map<string, Ariza>();
     allArizalar.forEach((a) => arizaById.set(a.id, a));
@@ -323,8 +326,8 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             <span
               className={`uppercase tracking-tight truncate leading-tight ${
                 op.isBusy
-                  ? 'text-[length:var(--op-active-fs)] font-black text-white'
-                  : 'text-[length:var(--op-passive-fs)] font-medium text-slate-400'
+                  ? `text-[length:var(--op-active-fs)] text-white ${isThin ? 'font-light' : 'font-black'}`
+                  : `text-[length:var(--op-passive-fs)] text-slate-400 ${isThin ? 'font-extralight' : 'font-bold'}`
               }`}
             >
               {formatShortName(op.name)}
@@ -334,12 +337,18 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           {op.isBusy ? (
             <span
               style={{ backgroundColor: indicatorHex }}
-              className="shrink-0 text-black text-[length:var(--op-badge-fs)] font-black uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-xs"
+              className={`shrink-0 text-black text-[length:var(--op-badge-fs)] uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-xs ${
+                isThin ? 'font-normal' : 'font-black'
+              }`}
             >
               {op.interventionRole === 'YRD' ? 'YRD • MÜD' : 'MÜDAHALE'}
             </span>
           ) : (
-            <span className="shrink-0 text-slate-500 text-[length:var(--op-passive-badge-fs)] font-semibold uppercase leading-none">
+            <span
+              className={`shrink-0 text-slate-500 text-[length:var(--op-passive-badge-fs)] uppercase leading-none ${
+                isThin ? 'font-extralight' : 'font-semibold'
+              }`}
+            >
               MÜSAİT
             </span>
           )}
@@ -348,16 +357,28 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         {/* 2. Satır: Müdahalede ise hangi makinede olduğu net şekilde görünür */}
         {op.isBusy && op.activeMachineName && (
           <div className="mt-1 pl-4 flex flex-col gap-0.5">
-            <div className="text-[length:var(--op-machine-fs)] font-extrabold text-cyan-200 uppercase leading-tight truncate">
+            <div
+              className={`text-[length:var(--op-machine-fs)] text-cyan-200 uppercase leading-tight truncate ${
+                isThin ? 'font-light' : 'font-extrabold'
+              }`}
+            >
               {op.activeMachineName}
             </div>
             {(primaryAriza?.description || primaryAriza?.jobType || elapsed) && (
               <div className="flex items-center justify-between gap-1 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
-                <span className="truncate font-sans text-slate-300">
+                <span
+                  className={`truncate font-sans text-slate-300 ${
+                    isThin ? 'font-extralight' : 'font-medium'
+                  }`}
+                >
                   {primaryAriza?.description || primaryAriza?.jobType || 'Aktif Müdahale'}
                 </span>
                 {elapsed && (
-                  <span className="shrink-0 font-bold text-cyan-300">
+                  <span
+                    className={`shrink-0 text-cyan-300 ${
+                      isThin ? 'font-light' : 'font-bold'
+                    }`}
+                  >
                     {elapsed.text}
                     {extraCount > 0 ? ` (+${extraCount})` : ''}
                   </span>
@@ -423,12 +444,12 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
               <div className="bg-[#FFFF00] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Zap className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0 fill-black" />
-                  <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                  <span className={`text-[length:var(--op-group-fs)] uppercase tracking-wide truncate leading-tight ${isThin ? 'font-normal' : 'font-black'}`}>
                     ELEKTRİK ({elektrikList.length})
                   </span>
                 </div>
                 {elektrikBusy > 0 && (
-                  <span className="bg-black text-[#FFFF00] text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                  <span className={`bg-black text-[#FFFF00] text-[length:var(--op-badge-fs)] font-mono px-1.5 py-0.5 leading-none shrink-0 ${isThin ? 'font-normal' : 'font-black'}`}>
                     {elektrikBusy} MÜD
                   </span>
                 )}
@@ -450,12 +471,12 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
               <div className="bg-[#00FFFF] text-black px-2.5 py-1 flex items-center justify-between gap-1 border-y border-black/40 sticky top-0 z-10">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <Wrench className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] shrink-0" />
-                  <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                  <span className={`text-[length:var(--op-group-fs)] uppercase tracking-wide truncate leading-tight ${isThin ? 'font-normal' : 'font-black'}`}>
                     MEKANİK ({mekanikList.length})
                   </span>
                 </div>
                 {mekanikBusy > 0 && (
-                  <span className="bg-black text-[#00FFFF] text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                  <span className={`bg-black text-[#00FFFF] text-[length:var(--op-badge-fs)] font-mono px-1.5 py-0.5 leading-none shrink-0 ${isThin ? 'font-normal' : 'font-black'}`}>
                     {mekanikBusy} MÜD
                   </span>
                 )}
@@ -478,12 +499,12 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                 <div className="bg-slate-800 text-slate-100 px-2.5 py-1 flex items-center justify-between gap-1 border-y border-slate-700 sticky top-0 z-10">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Shield className="w-[1em] h-[1em] text-[length:var(--op-group-fs)] text-amber-400 shrink-0" />
-                    <span className="text-[length:var(--op-group-fs)] font-black uppercase tracking-wide truncate leading-tight">
+                    <span className={`text-[length:var(--op-group-fs)] uppercase tracking-wide truncate leading-tight ${isThin ? 'font-normal' : 'font-black'}`}>
                       YÖNETİCİ ({adminList.length})
                     </span>
                   </div>
                   {adminBusy > 0 && (
-                    <span className="bg-amber-400 text-black text-[length:var(--op-badge-fs)] font-mono font-black px-1.5 py-0.5 leading-none shrink-0">
+                    <span className={`bg-amber-400 text-black text-[length:var(--op-badge-fs)] font-mono px-1.5 py-0.5 leading-none shrink-0 ${isThin ? 'font-normal' : 'font-black'}`}>
                       {adminBusy} MÜD
                     </span>
                   )}

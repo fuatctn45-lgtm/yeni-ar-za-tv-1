@@ -550,6 +550,7 @@ export default function App() {
           allArizalar={arizalar}
           onSelectAriza={(a) => setSelectedAriza(a)}
           fontSize={fontSettings.operatorFontSize}
+          fontWeight={fontSettings.operatorFontWeight}
         />
 
         {/* ANA TABLO LİSTESİ: EXCEL GİBİ ÇİZGİLİ, EN GENİŞE GÖRE OTO UYARLANAN HİZALI SÜTUNLAR */}

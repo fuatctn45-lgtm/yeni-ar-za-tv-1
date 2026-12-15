@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { X, RotateCcw, Minus, Plus, Type, Users, TableProperties, Tv } from 'lucide-react';
 
+export type OperatorFontWeight = 'bold' | 'thin';
+
 export interface FontSettings {
   screenScale: number; // 35 - 150 (%) — Android TV genel ekran ölçeği
   operatorFontSize: number; // 4 - 60 (px)
+  operatorFontWeight: OperatorFontWeight; // 'bold' (Kalın) | 'thin' (İnce)
   arizaRowFontSize: number; // 4 - 60 (px)
 }
 
@@ -32,6 +35,7 @@ export function getDefaultFontSettings(): FontSettings {
   return {
     screenScale: isTv ? 55 : 100,
     operatorFontSize: 12,
+    operatorFontWeight: 'bold',
     arizaRowFontSize: 13,
   };
 }
@@ -39,6 +43,7 @@ export function getDefaultFontSettings(): FontSettings {
 export const DEFAULT_FONT_SETTINGS: FontSettings = {
   screenScale: 100,
   operatorFontSize: 12,
+  operatorFontWeight: 'bold',
   arizaRowFontSize: 13,
 };
 
@@ -70,6 +75,8 @@ export function loadFontSettings(): FontSettings {
         Number(parsed?.operatorFontSize),
         defaults.operatorFontSize
       ),
+      operatorFontWeight:
+        parsed?.operatorFontWeight === 'thin' ? 'thin' : defaults.operatorFontWeight,
       arizaRowFontSize: clampFontSize(
         Number(parsed?.arizaRowFontSize),
         defaults.arizaRowFontSize
@@ -222,6 +229,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                   type="button"
                   onClick={() =>
                     onChange({
+                      ...settings,
                       screenScale: preset.screenScale,
                       operatorFontSize: preset.operatorFontSize,
                       arizaRowFontSize: preset.arizaRowFontSize,
@@ -380,6 +388,36 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
             <span>{MIN_FONT_SIZE} px</span>
             <span>32 px</span>
             <span>{MAX_FONT_SIZE} px</span>
+          </div>
+
+          <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+              Yazı Stili
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 w-44">
+              <button
+                type="button"
+                onClick={() => onChange({ ...settings, operatorFontWeight: 'bold' })}
+                className={`h-7 px-2 border text-xs font-black uppercase tracking-wide cursor-pointer transition-colors ${
+                  settings.operatorFontWeight === 'bold'
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
+                }`}
+              >
+                Kalın
+              </button>
+              <button
+                type="button"
+                onClick={() => onChange({ ...settings, operatorFontWeight: 'thin' })}
+                className={`h-7 px-2 border text-xs font-light uppercase tracking-wide cursor-pointer transition-colors ${
+                  settings.operatorFontWeight === 'thin'
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
+                }`}
+              >
+                İnce
+              </button>
+            </div>
           </div>
         </div>
 
