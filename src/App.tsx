@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   subscribeToArizalar,
-  subscribeToConfig,
   subscribeToBakimOplari,
-  fetchPlantSettings,
   fetchAllArizalarDirect,
   fetchBakimOplariDirect
 } from './firebase';
-import { Ariza, AppConfig, PlantSettings, BakimOp } from './types';
+import { Ariza, BakimOp } from './types';
 import {
   parseFirestoreDate,
   formatTimeOnly,
@@ -42,24 +40,19 @@ import {
 export default function App() {
   const [arizalar, setArizalar] = useState<Ariza[]>([]);
   const [bakimOplari, setBakimOplari] = useState<BakimOp[]>([]);
-  const [config, setConfig] = useState<AppConfig>({
-    operators: [],
-    stoppageReasons: [],
-    faultReasons: [],
-  });
-  const [plantSettings, setPlantSettings] = useState<PlantSettings>({
-    machines: [],
-    operators: [],
-    shifts: [],
-  });
-  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
   const [lastSyncTime, setLastSyncTime] = useState<string>('');
   const [selectedAriza, setSelectedAriza] = useState<Ariza | null>(null);
 
-  // Anlık yeni arıza alarm bannerı
+  // Anlık yeni arıza alarm bannerı (20 saniye görünür, ardından otomatik kapanır)
+  const NEW_ARRIVAL_ALERT_SECONDS = 20;
   const [newArrivalAlert, setNewArrivalAlert] = useState<Ariza | null>(null);
+  const [alertTriggerSeq, setAlertTriggerSeq] = useState<number>(0);
+  const [alertRemainingSec, setAlertRemainingSec] = useState<number>(NEW_ARRIVAL_ALERT_SECONDS);
 
-  // Sesli anons durumu (5 defa uyarı sesi + arızayı okuma)
+  // Sesli anons durumu
   const [announcerStatus, setAnnouncerStatus] = useState<AnnouncerStatus>({
     isPlaying: false,
     currentRepeat: 0,
@@ -70,13 +63,30 @@ export default function App() {
   useEffect(() => {
     return faultAnnouncer.subscribe((status) => {
       setAnnouncerStatus(status);
-      // Kullanıcı Kuralı: "yukada cıkan bildirm de ses ile birlikte kapansın"
-      // Sesli anons bittiğinde (5 tekrar tamamlandığında) veya susturulduğunda bildirim de otomatik kapanır
-      if (!status.isPlaying) {
-        setNewArrivalAlert(null);
-      }
     });
   }, []);
+
+  // Yeni gelen arıza bildirim uyarı sistemi: tam 20 saniye göster ve ardından sesle birlikte otomatik kapat
+  const hasActiveAlert = Boolean(newArrivalAlert);
+  useEffect(() => {
+    if (!hasActiveAlert) return;
+
+    setAlertRemainingSec(NEW_ARRIVAL_ALERT_SECONDS);
+
+    const countdownInterval = setInterval(() => {
+      setAlertRemainingSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    const closeTimer = setTimeout(() => {
+      faultAnnouncer.cancel();
+      setNewArrivalAlert(null);
+    }, NEW_ARRIVAL_ALERT_SECONDS * 1000);
+
+    return () => {
+      clearInterval(countdownInterval);
+      clearTimeout(closeTimer);
+    };
+  }, [hasActiveAlert, alertTriggerSeq]);
 
   const autoScroll = false; // TV modunda varsayılan sabit veya kullanıcı kontrollü
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(false);
@@ -126,10 +136,11 @@ export default function App() {
         markSync();
 
         // Eğer anlık yeni bir veya daha fazla arıza eklendiyse:
-        // Kullanıcı Kuralı: "sisteme yeni arıza geldiğinde önce uyarı sesi versin dah sonra arızayı okusun bun 5 defa yapsın"
+        // Yeni arıza bildirimini 20 saniye süreyle aç ve sesli uyarıyı başlat
         if (newlyAddedItems.length > 0) {
           const newest = newlyAddedItems[newlyAddedItems.length - 1];
           setNewArrivalAlert(newest);
+          setAlertTriggerSeq((n) => n + 1);
           faultAnnouncer.announceFault(newest, 5);
 
           setSessionNewArrivalIds((prev) => {
@@ -146,6 +157,7 @@ export default function App() {
           const newest = data[0];
           if (newest) {
             setNewArrivalAlert(newest);
+            setAlertTriggerSeq((n) => n + 1);
             faultAnnouncer.announceFault(newest, 5);
           }
         }
@@ -176,71 +188,26 @@ export default function App() {
         setArizalar(data);
       },
       () => {
-        // Hata durumunda hemen offline yapma, arka plan heartbeat denemeye devam eder
+        setIsOnline(false);
       }
     );
 
     const unsubBakimOplari = subscribeToBakimOplari((ops) => {
       setBakimOplari(ops);
+      markSync();
     });
 
-    // 2. Çift Katmanlı Kesintisiz Canlı Heartbeat (Her 3 saniyede bir otomatik veritabanı kontrolü)
-    // Bu sayede WebSocket gecikmesi veya tarayıcı arka plan kısıtlaması olsa dahi
-    // sistem kesintisiz olarak veritabanı ile canlı ve online kalır.
-    const heartbeatInterval = setInterval(async () => {
-      try {
-        const [fresh, freshOps] = await Promise.all([
-          fetchAllArizalarDirect(),
-          fetchBakimOplariDirect().catch(() => null),
-        ]);
-        setIsOnline(true);
-        markSync();
-
-        setArizalar((currentList) => {
-          const currentSig = JSON.stringify(
-            currentList.map((a) => [a.id, a.durum, a.status, a.interventions?.length, a.startedBy])
-          );
-          const freshSig = JSON.stringify(
-            fresh.map((a) => [a.id, a.durum, a.status, a.interventions?.length, a.startedBy])
-          );
-          if (currentSig !== freshSig) {
-            return fresh;
-          }
-          return currentList;
-        });
-
-        if (freshOps) {
-          setBakimOplari((currentOps) => {
-            const currentSig = JSON.stringify(
-              currentOps.map((o) => [o.id, o.name, o.discipline, o.activeFaultId, o.activeFaultMachine, o.activeRole])
-            );
-            const freshSig = JSON.stringify(
-              freshOps.map((o) => [o.id, o.name, o.discipline, o.activeFaultId, o.activeFaultMachine, o.activeRole])
-            );
-            if (currentSig !== freshSig) {
-              return freshOps;
-            }
-            return currentOps;
-          });
-        }
-      } catch (err) {
-        console.warn('[Heartbeat check warning]:', err);
-      }
-    }, 3000);
-
-    const unsubConfig = subscribeToConfig((cfg) => {
-      setConfig(cfg);
-    });
-
-    fetchPlantSettings().then((ps) => {
-      setPlantSettings(ps);
-    });
+    // Tarayıcı ağ durumu dinleyicisi (sıfır Firestore okuması ile anlık bağlantı kontrolü)
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
 
     return () => {
       unsubArizalar();
       unsubBakimOplari();
-      clearInterval(heartbeatInterval);
-      unsubConfig();
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
@@ -485,12 +452,15 @@ export default function App() {
         onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
       />
 
-      {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (Köşeli, Ekranda Kalır & 5 Defa Sesli Anons) */}
+      {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (20 Saniye Gösterilir ve Otomatik Kapanır) */}
       {newArrivalAlert && (
         <div className="bg-red-600 text-white px-3 py-1.5 flex items-center justify-between gap-3 border-b-2 border-black rounded-none shrink-0 z-30 shadow-lg">
           <div className="flex items-center gap-2.5 min-w-0 flex-wrap sm:flex-nowrap">
             <span className="bg-black text-yellow-300 text-xs font-black uppercase px-2 py-0.5 rounded-none tracking-wider shrink-0 flex items-center gap-1.5">
               <span>⚡ YENİ İŞ İSTEK BİLDİRİMİ GELDİ</span>
+              <span className="bg-yellow-400 text-black text-[10px] px-1.5 py-0.2 rounded-none font-mono font-black tracking-normal">
+                {alertRemainingSec} sn
+              </span>
               {announcerStatus.isPlaying && (
                 <span className="bg-red-700 text-white text-[10px] px-1.5 py-0.2 rounded-none font-mono tracking-normal">
                   🔊 ANONS: {announcerStatus.currentRepeat}/{announcerStatus.totalRepeats}
@@ -539,11 +509,14 @@ export default function App() {
               </button>
             ) : (
               <button
-                onClick={() => faultAnnouncer.announceFault(newArrivalAlert, 5)}
+                onClick={() => {
+                  setAlertTriggerSeq((n) => n + 1);
+                  faultAnnouncer.announceFault(newArrivalAlert, 5);
+                }}
                 className="px-2 py-0.5 rounded-none bg-black text-amber-300 font-bold text-xs hover:bg-slate-900 transition-colors border border-amber-400/40 uppercase"
-                title="Sesli anonsu baştan 5 defa oku"
+                title="Sesli anonsu tekrar başlat"
               >
-                Tekrar Oku (5x)
+                Tekrar Oku
               </button>
             )}
             <button
@@ -573,7 +546,6 @@ export default function App() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <OperatorsSidebar
           bakimOplari={bakimOplari}
-          fallbackOperators={config.operators}
           activeFaults={allUnresolved}
           allArizalar={arizalar}
           onSelectAriza={(a) => setSelectedAriza(a)}
@@ -619,6 +591,9 @@ export default function App() {
                   <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
                     BAKIMCILAR (ANA / YRD)
                   </th>
+                  <th className="w-px border border-slate-700/90 px-2 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
+                    AÇILMA SAATİ
+                  </th>
                   <th className="w-px border border-slate-700/90 px-1 py-1 text-center text-slate-400 font-bold text-[9px] whitespace-nowrap bg-slate-900">
                     DETAY
                   </th>
@@ -630,7 +605,7 @@ export default function App() {
                 {activeArizalar.length === 0 ? (
                   <tr className="bg-slate-950">
                     <td
-                      colSpan={7}
+                      colSpan={8}
                       className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
                     >
                       Şu an bugüne ait bekleyen veya işlem gören açık arıza kaydı bulunmuyor.
@@ -710,7 +685,7 @@ export default function App() {
                   {devredenGroups.length === 0 ? (
                     <tr className="bg-slate-950">
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
                       >
                         Devreden açık arıza veya planlı bakım bulunmuyor.
@@ -727,7 +702,7 @@ export default function App() {
                             className="bg-slate-900 hover:bg-slate-800 cursor-pointer select-none"
                           >
                             <td
-                              colSpan={7}
+                              colSpan={8}
                               className="border-y-2 border-slate-700 px-2.5 py-1"
                             >
                               <div className="flex items-center justify-between gap-2">

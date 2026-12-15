@@ -191,6 +191,20 @@ export function subscribeToArizalar(
   let isDisposed = false;
   let activeUnsub: (() => void) | null = null;
   let reconnectTimer: any = null;
+  let retryDelayMs = 15000;
+
+  function scheduleReconnect(error?: any) {
+    const code = error?.code || '';
+    // Kota dolumu veya yetki hatasında tekrar bağlanıp kota harcama
+    if (code === 'resource-exhausted' || code === 'permission-denied') {
+      return;
+    }
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connect();
+    }, retryDelayMs);
+    retryDelayMs = Math.min(60000, retryDelayMs * 2);
+  }
 
   function connect() {
     if (isDisposed) return;
@@ -200,6 +214,7 @@ export function subscribeToArizalar(
         colRef,
         (snapshot) => {
           if (isDisposed) return;
+          retryDelayMs = 15000;
           const items: Ariza[] = [];
           const newItems: Ariza[] = [];
 
@@ -225,27 +240,20 @@ export function subscribeToArizalar(
           handleFirestoreError(error, OperationType.GET, 'arizalar');
           if (onError) onError(error);
 
-          // Otomatik yeniden bağlanma (3 saniye sonra)
           if (activeUnsub) {
             try {
               activeUnsub();
             } catch (e) {}
             activeUnsub = null;
           }
-          clearTimeout(reconnectTimer);
-          reconnectTimer = setTimeout(() => {
-            connect();
-          }, 3000);
+          scheduleReconnect(error);
         }
       );
     } catch (err) {
       if (isDisposed) return;
       console.warn('[Firestore Connect Error]:', err);
       if (onError) onError(err);
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => {
-        connect();
-      }, 3000);
+      scheduleReconnect(err);
     }
   }
 
@@ -329,6 +337,19 @@ export function subscribeToBakimOplari(
   let isDisposed = false;
   let activeUnsub: (() => void) | null = null;
   let reconnectTimer: any = null;
+  let retryDelayMs = 15000;
+
+  function scheduleReconnect(error?: any) {
+    const code = error?.code || '';
+    if (code === 'resource-exhausted' || code === 'permission-denied') {
+      return;
+    }
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connect();
+    }, retryDelayMs);
+    retryDelayMs = Math.min(60000, retryDelayMs * 2);
+  }
 
   function connect() {
     if (isDisposed) return;
@@ -338,6 +359,7 @@ export function subscribeToBakimOplari(
         colRef,
         (snapshot) => {
           if (isDisposed) return;
+          retryDelayMs = 15000;
           const items: BakimOp[] = [];
           snapshot.forEach((docSnap) => {
             const op = mapDocToBakimOp(docSnap.id, docSnap.data());
@@ -357,19 +379,13 @@ export function subscribeToBakimOplari(
             } catch (e) {}
             activeUnsub = null;
           }
-          clearTimeout(reconnectTimer);
-          reconnectTimer = setTimeout(() => {
-            connect();
-          }, 3000);
+          scheduleReconnect(error);
         }
       );
     } catch (err) {
       if (isDisposed) return;
       if (onError) onError(err);
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => {
-        connect();
-      }, 3000);
+      scheduleReconnect(err);
     }
   }
 

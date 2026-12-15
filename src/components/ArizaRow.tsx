@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Ariza } from '../types';
+import { formatTimeOnly, formatDateFull, parseFirestoreDate } from '../utils/date';
 import { getJobTypeConfig } from '../utils/jobColors';
 import { getActiveTechnicians, getArizaStatusInfo } from '../utils/technicians';
 
@@ -186,7 +187,22 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         </div>
       </td>
 
-      {/* 7. SÜTUN: İŞLEM / DETAY OKU (Oto genişlik) */}
+      {/* 7. SÜTUN: AÇILMA SAATİ (Oto genişlik) */}
+      <td
+        className={`w-px border ${cellBorder} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-mono font-bold`}
+        title={`Açılma Zamanı: ${formatDateFull(ariza.createdAt)}`}
+      >
+        {(() => {
+          const timeStr = formatTimeOnly(ariza.createdAt);
+          if (!isOld) return timeStr;
+          const d = parseFirestoreDate(ariza.createdAt);
+          if (!d) return timeStr;
+          const dayMonth = d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+          return `${dayMonth} ${timeStr}`;
+        })()}
+      </td>
+
+      {/* 8. SÜTUN: İŞLEM / DETAY OKU (Oto genişlik) */}
       <td className={`w-px border ${cellBorder} px-1 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}>
         {!isOld && (
           <ChevronRight className={`w-[1.1em] h-[1.1em] mx-auto transition-transform group-hover:translate-x-0.5 opacity-70 group-hover:opacity-100 ${isDark ? 'text-white' : 'text-black'}`} />
