@@ -101,7 +101,7 @@ export function getJobTypeConfig(rawJobType?: string): JobTypeConfig {
   if (upper.includes('ELEKTRİK') || upper.includes('ELEKTRIK')) {
     return JOB_TYPE_COLORS.elektrik;
   }
-  if (upper.includes('PLANLI')) {
+  if (upper.includes('PLANLI') || upper.includes('PLANLAMA')) {
     return JOB_TYPE_COLORS.planli_bakim;
   }
   if (upper.includes('MEKANİK') || upper.includes('MEKANIK')) {

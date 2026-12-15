@@ -17,6 +17,7 @@ import { faultAnnouncer, AnnouncerStatus } from './utils/announcer';
 import { TvHeader } from './components/TvHeader';
 import { ArizaRow } from './components/ArizaRow';
 import { ArizaDetailModal } from './components/ArizaDetailModal';
+import { OperatorsSidebar } from './components/OperatorsSidebar';
 import { getJobTypeConfig, getJobTypeSortRank } from './utils/jobColors';
 import { getActiveTechnicians, isFaultClosed, getArizaStatusInfo } from './utils/technicians';
 import {
@@ -24,7 +25,9 @@ import {
   Inbox,
   Archive,
   CheckCircle2,
-  Layers
+  Layers,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
 export default function App() {
@@ -67,6 +70,9 @@ export default function App() {
 
   const autoScroll = false; // TV modunda varsayılan sabit veya kullanıcı kontrollü
   const [isAutoScrollActive, setIsAutoScrollActive] = useState(false);
+
+  // Sarkan / Devreden arızalar bölümü açılır-kapanır durumu (varsayılan kapalı, tıklayınca açılır)
+  const [isDevredenOpen, setIsDevredenOpen] = useState<boolean>(false);
 
   // Bu oturumda anlık olarak canlı düşen arızaların kimlikleri
   const [sessionNewArrivalIds, setSessionNewArrivalIds] = useState<Set<string>>(new Set());
@@ -253,19 +259,39 @@ export default function App() {
         return;
       }
 
-      // 2. 24:00 sonrası ertesi güne girildiğinde dünden kalan henüz çözülmemiş açık arızalar
+      // 2. Kullanıcı Kuralı: "müdahel olan makineleri üste taşı sarkanda olsa dahi"
+      // Müdahale altındaki tüm makineler (sarkan/devreden veya planlı bakım olsa bile) ana üst tabloya taşınır
+      if (getArizaStatusInfo(a).isUnderIntervention) {
+        active.push(a);
+        return;
+      }
+
+      // 3. Planlı Bakımlar (müdahalede olmayan açık planlı bakımlar) devreden/sarkan bölümüne alınır
+      if (getJobTypeConfig(a.jobType).key === 'planli_bakim') {
+        devreden.push(a);
+        return;
+      }
+
+      // 4. 24:00 sonrası ertesi güne girildiğinde dünden kalan henüz çözülmemiş açık arızalar
       const isToday = isCreatedToday(a.createdAt, effectiveDate, new Date());
       if (!isToday) {
         devreden.push(a);
         return;
       }
 
-      // 3. Bugün açılmış ve henüz tamamlanmamış/kapatılmamış açık arızalar
+      // 5. Bugün açılmış ve henüz tamamlanmamış/kapatılmamış açık arızalar
       active.push(a);
     });
 
-    // 1. Bugünün aktif arızaları: en yeni gelen kayıtlar en üstte
-    active.sort((a, b) => getSortTimestamp(b) - getSortTimestamp(a));
+    // 1. Üst tablo sıralaması: Müdahale edilen makineler kesinlikle EN ÜSTTE, ardından en yeni gelenler
+    active.sort((a, b) => {
+      const hasInterventionA = getArizaStatusInfo(a).isUnderIntervention;
+      const hasInterventionB = getArizaStatusInfo(b).isUnderIntervention;
+      if (hasInterventionA !== hasInterventionB) {
+        return hasInterventionA ? -1 : 1;
+      }
+      return getSortTimestamp(b) - getSortTimestamp(a);
+    });
 
     // 2. Kullanıcı İstekleri:
     // - "devredeb aızaları tür,ne göre sıral sıralma 1 mek 2 elek 3 isg 4 tekrar eden 5 planlam gibi olsun sıralam"
@@ -400,8 +426,12 @@ export default function App() {
   // Bugün açık arızalar
   const todayCount = activeArizalar.length;
 
-  // Önceki günlerden devreden açık arızalar
+  // Önceki günlerden devreden / sarkan açık arızalar
   const pendingPreviousDaysCount = devredenArizalar.length;
+  const devredenInterventionCount = useMemo(
+    () => devredenArizalar.filter((a) => getArizaStatusInfo(a).isUnderIntervention).length,
+    [devredenArizalar]
+  );
 
   return (
     <div className="h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-hidden">
@@ -417,6 +447,8 @@ export default function App() {
         onRefresh={handleManualRefresh}
         autoScroll={isAutoScrollActive}
         onToggleAutoScroll={() => setIsAutoScrollActive(!isAutoScrollActive)}
+        isDevredenOpen={isDevredenOpen}
+        onToggleDevreden={() => setIsDevredenOpen((prev) => !prev)}
       />
 
       {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (Köşeli, Ekranda Kalır & 5 Defa Sesli Anons) */}
@@ -503,11 +535,20 @@ export default function App() {
         </div>
       )}
 
-      {/* ANA TABLO LİSTESİ: EXCEL GİBİ ÇİZGİLİ, EN GENİŞE GÖRE OTO UYARLANAN HİZALI SÜTUNLAR */}
-      <main
-        ref={scrollContainerRef}
-        className="flex-1 overflow-auto bg-slate-950 flex flex-col justify-between scroll-smooth"
-      >
+      {/* ANA GÖVDE: SOLDA OPERATÖRLER (AŞAĞI DOĞRU), SAĞDA ARIZA TABLOSU */}
+      <div className="flex-1 flex min-h-0 overflow-hidden">
+        <OperatorsSidebar
+          operators={config.operators}
+          fallbackOperatorNames={plantSettings.operators}
+          activeFaults={allUnresolved}
+          onSelectAriza={(a) => setSelectedAriza(a)}
+        />
+
+        {/* ANA TABLO LİSTESİ: EXCEL GİBİ ÇİZGİLİ, EN GENİŞE GÖRE OTO UYARLANAN HİZALI SÜTUNLAR */}
+        <main
+          ref={scrollContainerRef}
+          className="flex-1 min-w-0 overflow-auto bg-slate-950 flex flex-col justify-between scroll-smooth"
+        >
         <div className="w-full min-w-max flex-1 flex flex-col justify-between min-h-full">
           {/* 1. AKTİF / BUGÜNÜN AÇIK ARIZALARI TABLOSU (EN ÜSTTE) */}
           <div className="w-full">
@@ -565,49 +606,80 @@ export default function App() {
             </table>
           </div>
 
-          {/* 2. DEVREDEN AÇIK ARIZALAR TABLOSU (KULLANICI İSTEĞİ: EN ALTA ÇEKİLDİ - mt-auto İLE TABAN HİZASI) */}
-          <div className="mt-auto pt-3 w-full">
-            <div className="bg-slate-900 border-y-2 border-amber-500/80 text-[10.5px] font-bold uppercase text-amber-400 px-2.5 py-0.5 flex items-center justify-between tracking-wider shadow-xs">
+          {/* 2. SARKAN / DEVREDEN AÇIK ARIZALAR & PLANLI BAKIMLAR (AÇILIR KAPANIR - EN ALTA SABİT) */}
+          <div className="mt-auto pt-2 w-full">
+            <button
+              type="button"
+              onClick={() => setIsDevredenOpen((prev) => !prev)}
+              aria-expanded={isDevredenOpen}
+              className="w-full bg-slate-900 hover:bg-slate-800/95 active:bg-slate-800 border-y-2 border-amber-500/80 text-[11px] font-bold uppercase text-amber-400 px-2.5 py-1 flex items-center justify-between tracking-wider shadow-xs cursor-pointer transition-colors"
+            >
               <div className="flex items-center gap-2">
-                <span className="font-black text-amber-300">
-                  DEVREDEN ARIZALAR ({devredenArizalar.length} KAYIT)
+                <span className="inline-flex items-center justify-center w-4 h-4 bg-amber-500/20 border border-amber-400/70 text-amber-300">
+                  {isDevredenOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  )}
                 </span>
-                <span className="hidden lg:inline text-[9.5px] text-amber-200/90 font-semibold normal-case">
-                  • Müdahaledekiler En Üstte • 1. Mekanik | 2. Elektrik | 3. İSG | 4. Tekrar Eden | 5. Planlama
+                <span className="font-black text-amber-300">
+                  SARKAN / DEVREDEN ARIZALAR & PLANLI BAKIMLAR ({devredenArizalar.length} KAYIT)
+                </span>
+                {devredenInterventionCount > 0 && (
+                  <span className="inline-flex items-center gap-1 bg-cyan-950 text-cyan-300 border border-cyan-400/80 px-1.5 py-0.2 text-[9.5px] font-black">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
+                    {devredenInterventionCount} MÜDAHALE
+                  </span>
+                )}
+                <span className="hidden lg:inline text-[9.5px] text-amber-200/80 font-semibold normal-case">
+                  • Müdahaledekiler En Üstte • 1. Mekanik | 2. Elektrik | 3. İSG | 4. Tekrar Eden | 5. Planlı Bakım
                 </span>
               </div>
-              <span className="text-[9.5px] font-mono text-slate-400 hidden sm:inline">
-                MÜDAHALE & TÜRE GÖRE SIRALI
-              </span>
-            </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[9.5px] font-mono text-slate-400 hidden sm:inline">
+                  MÜDAHALE & TÜRE GÖRE SIRALI
+                </span>
+                <span className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-400/70 px-2 py-0.5 text-[10px] font-black text-amber-200">
+                  {isDevredenOpen ? 'GİZLE' : 'AÇ'}
+                  {isDevredenOpen ? (
+                    <ChevronDown className="w-3 h-3" />
+                  ) : (
+                    <ChevronUp className="w-3 h-3" />
+                  )}
+                </span>
+              </div>
+            </button>
 
-            <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
-              <tbody>
-                {devredenArizalar.length === 0 ? (
-                  <tr className="bg-slate-950">
-                    <td
-                      colSpan={7}
-                      className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
-                    >
-                      24:00 öncesinden devreden açık arıza bulunmuyor.
-                    </td>
-                  </tr>
-                ) : (
-                  devredenArizalar.map((ariza) => (
-                    <ArizaRow
-                      key={ariza.id}
-                      ariza={ariza}
-                      isOld={true}
-                      isNewArrival={false}
-                      onSelect={(a) => setSelectedAriza(a)}
-                    />
-                  ))
-                )}
-              </tbody>
-            </table>
+            {isDevredenOpen && (
+              <table className="w-full border-collapse border border-slate-700/80 text-left table-auto">
+                <tbody>
+                  {devredenArizalar.length === 0 ? (
+                    <tr className="bg-slate-950">
+                      <td
+                        colSpan={7}
+                        className="p-2.5 text-center text-[10.5px] font-bold text-slate-500 uppercase tracking-wider border border-slate-800"
+                      >
+                        Devreden açık arıza veya planlı bakım bulunmuyor.
+                      </td>
+                    </tr>
+                  ) : (
+                    devredenArizalar.map((ariza) => (
+                      <ArizaRow
+                        key={ariza.id}
+                        ariza={ariza}
+                        isOld={true}
+                        isNewArrival={sessionNewArrivalIds.has(ariza.id)}
+                        onSelect={(a) => setSelectedAriza(a)}
+                      />
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
-      </main>
+        </main>
+      </div>
 
       {/* ALT ÇUBUK: Minimal, köşeli */}
       <footer className="bg-slate-950 border-t border-slate-900 px-3 py-1 text-xs text-slate-400 flex items-center justify-between gap-2 rounded-none">

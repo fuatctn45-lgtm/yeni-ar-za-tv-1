@@ -13,7 +13,9 @@ import {
   Layers,
   RefreshCw,
   Play,
-  Pause
+  Pause,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { getCurrentShift } from '../utils/date';
 import { soundFx } from '../utils/audio';
@@ -31,6 +33,8 @@ interface TvHeaderProps {
   onRefresh?: () => void;
   autoScroll?: boolean;
   onToggleAutoScroll?: () => void;
+  isDevredenOpen?: boolean;
+  onToggleDevreden?: () => void;
 }
 
 export const TvHeader: React.FC<TvHeaderProps> = ({
@@ -44,6 +48,8 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
   onRefresh,
   autoScroll,
   onToggleAutoScroll,
+  isDevredenOpen,
+  onToggleDevreden,
 }) => {
   const [timeStr, setTimeStr] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -162,13 +168,27 @@ export const TvHeader: React.FC<TvHeaderProps> = ({
             <span className="font-black text-emerald-300 font-mono">{todayCount}</span>
           </div>
 
-          {/* Devreden */}
+          {/* Sarkan / Devreden (Tıklanabilir Açılır Kapanır) */}
           {pendingPreviousDaysCount > 0 && (
-            <div className="hidden sm:flex bg-slate-900 border border-amber-700/60 rounded-none px-2 py-0.5 items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={onToggleDevreden}
+              className={`hidden sm:flex rounded-none px-2 py-0.5 items-center gap-1.5 text-xs border transition-colors cursor-pointer ${
+                isDevredenOpen
+                  ? 'bg-amber-950/90 border-amber-400 text-amber-200'
+                  : 'bg-slate-900 border-amber-700/60 hover:bg-amber-950/50 text-amber-300'
+              }`}
+              title={isDevredenOpen ? 'Sarkan arızaları gizle' : 'Sarkan arızaları aç'}
+            >
               <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="font-bold text-amber-300 text-[10px]">DEVREDEN:</span>
+              <span className="font-bold text-amber-300 text-[10px]">SARKAN:</span>
               <span className="font-black text-amber-300 font-mono">{pendingPreviousDaysCount}</span>
-            </div>
+              {isDevredenOpen ? (
+                <ChevronDown className="w-3 h-3 text-amber-300 shrink-0" />
+              ) : (
+                <ChevronUp className="w-3 h-3 text-amber-300 shrink-0" />
+              )}
+            </button>
           )}
 
           {/* Parça */}
