@@ -299,8 +299,8 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         }
         className={`transition-all ${
           op.isBusy
-            ? 'px-2.5 py-2 border-l-4 bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
-            : 'px-2 py-0.5 border-l-2 border-l-slate-800/70 bg-slate-950/70 opacity-40 hover:opacity-75'
+            ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] border-l-4 bg-slate-900/95 hover:bg-slate-800 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] border-l-2 border-l-slate-800/70 bg-slate-950/70 opacity-40 hover:opacity-75'
         }`}
       >
         {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
@@ -382,7 +382,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     '--op-badge-fs': `${Math.max(4, Math.round(fontSize * 0.72))}px`,
     '--op-passive-badge-fs': `${Math.max(4, Math.round(fontSize * 0.62))}px`,
     '--op-group-fs': `${Math.max(4, Math.round(fontSize * 0.88))}px`,
-    width: `${Math.min(540, Math.max(210, Math.round(fontSize * 20)))}px`,
+    width: `${Math.min(540, Math.max(110, Math.round(fontSize * 17)))}px`,
   } as React.CSSProperties;
 
   return (

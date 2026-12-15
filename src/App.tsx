@@ -23,7 +23,7 @@ import { OperatorsSidebar } from './components/OperatorsSidebar';
 import {
   FontSettingsMenu,
   FontSettings,
-  DEFAULT_FONT_SETTINGS,
+  getDefaultFontSettings,
   loadFontSettings,
   saveFontSettings,
 } from './components/FontSettingsMenu';
@@ -450,8 +450,23 @@ export default function App() {
     [devredenArizalar]
   );
 
+  const scaleFactor = fontSettings.screenScale / 100;
+  const scaledDashboardStyle: React.CSSProperties =
+    scaleFactor === 1
+      ? { width: '100vw', height: '100vh' }
+      : {
+          width: `${100 / scaleFactor}vw`,
+          height: `${100 / scaleFactor}vh`,
+          transform: `scale(${scaleFactor})`,
+          transformOrigin: 'top left',
+        };
+
   return (
-    <div className="h-screen bg-slate-950 text-slate-100 flex flex-col font-sans select-none overflow-hidden">
+    <div className="relative w-screen h-screen bg-slate-950 text-slate-100 font-sans select-none overflow-hidden">
+      <div
+        style={scaledDashboardStyle}
+        className="flex flex-col overflow-hidden bg-slate-950"
+      >
       {/* ÜST MENÜ: Kompakt, köşeli, temel göstergeler */}
       <TvHeader
         totalOpen={totalOpen}
@@ -469,16 +484,6 @@ export default function App() {
         isSettingsOpen={isSettingsOpen}
         onToggleSettings={() => setIsSettingsOpen((prev) => !prev)}
       />
-
-      {/* YAZI BOYUTU AYARLARI MENÜSÜ (4px - 60px Canlı Önizleme) */}
-      {isSettingsOpen && (
-        <FontSettingsMenu
-          settings={fontSettings}
-          onChange={setFontSettings}
-          onReset={() => setFontSettings(DEFAULT_FONT_SETTINGS)}
-          onClose={() => setIsSettingsOpen(false)}
-        />
-      )}
 
       {/* ANLIK CANLI YENİ İŞ İSTEK BİLDİRİMİ BANNERI (Köşeli, Ekranda Kalır & 5 Defa Sesli Anons) */}
       {newArrivalAlert && (
@@ -602,7 +607,7 @@ export default function App() {
                   <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
                     MAKİNE
                   </th>
-                  <th className="w-full min-w-[220px] border border-slate-700/90 px-2.5 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
+                  <th className="w-full min-w-[140px] border border-slate-700/90 px-2 py-1 text-left text-white font-black tracking-tight whitespace-nowrap bg-slate-900">
                     İŞ AÇIKLAMASI
                   </th>
                   <th className="w-px border border-slate-700/90 px-2.5 py-1 text-left text-slate-300 font-bold whitespace-nowrap bg-slate-900">
@@ -773,7 +778,7 @@ export default function App() {
       </div>
 
       {/* ALT ÇUBUK: Minimal, köşeli */}
-      <footer className="bg-slate-950 border-t border-slate-900 px-3 py-1 text-xs text-slate-400 flex items-center justify-between gap-2 rounded-none">
+      <footer className="bg-slate-950 border-t border-slate-900 px-3 py-1 text-xs text-slate-400 flex items-center justify-between gap-2 rounded-none shrink-0">
         <div className="flex items-center gap-2 text-xs">
           <span className="font-bold text-white uppercase tracking-wider">
             AÇIK ARIZA: {totalOpen} (BUGÜN: {activeArizalar.length} • DEVREDEN: {devredenArizalar.length})
@@ -786,6 +791,17 @@ export default function App() {
           <span>CANLI AKIŞ AKTİF {lastSyncTime ? `• SON EŞLEŞME: ${lastSyncTime}` : ''}</span>
         </div>
       </footer>
+      </div>
+
+      {/* YAZI BOYUTU & ANDROID TV ÖLÇEK AYARLARI MENÜSÜ (Ölçekten bağımsız net görünüm) */}
+      {isSettingsOpen && (
+        <FontSettingsMenu
+          settings={fontSettings}
+          onChange={setFontSettings}
+          onReset={() => setFontSettings(getDefaultFontSettings())}
+          onClose={() => setIsSettingsOpen(false)}
+        />
+      )}
 
       {/* DETAY İNCELEME MODALI */}
       {selectedAriza && (
