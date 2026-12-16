@@ -181,8 +181,31 @@ function mapDocToAriza(id: string, data: any): Ariza {
     lastInterventionAt: data.lastInterventionAt || data.startedAt || '',
     interventions: rawInterventions,
     pausedOperators: Array.isArray(data.pausedOperators) ? data.pausedOperators : [],
-    breakReason: (data.breakReason || data.pauseReason || '').trim(),
-    breakPausedAt: data.breakPausedAt || data.pausedAt || null,
+    breakReason: (() => {
+      const direct = (data.breakReason || data.pauseReason || '').trim();
+      if (direct) return direct;
+      if (Array.isArray(data.breakLogs) && data.breakLogs.length > 0) {
+        for (let i = data.breakLogs.length - 1; i >= 0; i--) {
+          const entry = data.breakLogs[i];
+          if (entry && !entry.resumedAt && typeof entry.reason === 'string' && entry.reason.trim()) {
+            return entry.reason.trim();
+          }
+        }
+      }
+      return '';
+    })(),
+    breakPausedAt: (() => {
+      if (data.breakPausedAt || data.pausedAt) return data.breakPausedAt || data.pausedAt;
+      if (Array.isArray(data.breakLogs) && data.breakLogs.length > 0) {
+        for (let i = data.breakLogs.length - 1; i >= 0; i--) {
+          const entry = data.breakLogs[i];
+          if (entry && !entry.resumedAt && entry.startedAt) {
+            return entry.startedAt;
+          }
+        }
+      }
+      return null;
+    })(),
     helpers: helpersList,
     hasExplicitHelpersField,
     helperJoinedAt: data.helperJoinedAt && typeof data.helperJoinedAt === 'object' ? data.helperJoinedAt : null,

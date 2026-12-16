@@ -165,9 +165,15 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     return `${dayMonth} ${timeStr}`;
   })();
 
-  const interventionOverlayTitle = [
-    'MÜDAHALE EDİLİYOR',
-    anaBakimci ? `Müdahale Eden: ${anaBakimci}` : '',
+  const hasFrostedOverlay = isUnderIntervention || isPaused;
+
+  const overlayTitle = [
+    isPaused
+      ? ariza.breakReason
+        ? `DURAKLATILDI (${ariza.breakReason})`
+        : 'DURAKLATILDI'
+      : 'MÜDAHALE EDİLİYOR',
+    anaBakimci ? `${isPaused ? 'Bakımcı' : 'Müdahale Eden'}: ${anaBakimci}` : '',
     helpersList.length > 0 ? `Yardımcı: ${helpersList.join(', ')}` : '',
     `İş Açıklaması: ${ariza.description || 'Açıklama girilmedi'}`,
     `Arıza Türü: ${ariza.jobType || jobConfig.name}`,
@@ -236,21 +242,23 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         </span>
       </td>
 
-      {isUnderIntervention ? (
-        /* 3-7. SÜTUNLAR BİRLEŞİK MÜDAHALE KATMANI: Yalnızca bu pasif alanda soluk renk + buzlu cam efekti, üstte net kalın MÜDAHALE EDİLİYOR + Bakımcılar */
+      {hasFrostedOverlay ? (
+        /* 3-7. SÜTUNLAR BİRLEŞİK BUZLU CAM KATMANI: Müdahale veya Duraklatıldı/Mola durumunda altta şeffaf & bulanık satır verisi, üstte net kalın durum + bakımcılar */
         <td
           colSpan={5}
-          style={{ backgroundColor: frostedCellBgColor }}
+          style={isUnderIntervention ? { backgroundColor: frostedCellBgColor } : undefined}
           className={`relative ${rowBorderClass} p-0 align-middle overflow-hidden ${
             isLightBg ? 'text-slate-950' : 'text-white'
           }`}
-          title={interventionOverlayTitle}
+          title={overlayTitle}
         >
           <div className="grid grid-cols-1 grid-rows-1 items-stretch w-full min-h-full">
             {/* Altta buzlu cam arkasında şeffaf & hafif bulanık kalan orijinal 5 sütun verisi */}
             <div
               aria-hidden="true"
-              className="col-start-1 row-start-1 opacity-30 blur-[1.6px] pointer-events-none select-none flex items-center justify-between gap-4 w-full min-w-0 px-2 py-1"
+              className={`col-start-1 row-start-1 blur-[1.6px] pointer-events-none select-none flex items-center justify-between gap-4 w-full min-w-0 px-2 py-1 ${
+                isPaused ? 'opacity-25' : 'opacity-30'
+              }`}
             >
               <span
                 className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black tracking-tight flex-1 min-w-0 whitespace-normal break-words ${
@@ -272,7 +280,7 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
               </div>
             </div>
 
-            {/* Buzlu cam (frosted glass) yüzeyi + üstte net ve kalın MÜDAHALE EDİLİYOR + Müdahale Eden ve Yardımcılar */}
+            {/* Buzlu cam (frosted glass) yüzeyi + üstte net ve kalın DURAKLATILDI/MOLA veya MÜDAHALE EDİLİYOR yazısı */}
             <div
               className={`col-start-1 row-start-1 z-10 flex items-center justify-center flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 pointer-events-none backdrop-blur-md ${
                 isLightBg
@@ -280,40 +288,75 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
                   : 'bg-gradient-to-r from-white/[0.14] via-white/[0.08] to-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(255,255,255,0.10)]'
               }`}
             >
-              <div className="inline-flex items-center gap-1.5">
-                <span className="inline-flex items-center justify-center rounded-full bg-black/85 p-[3px] shrink-0">
-                  <span className="relative flex h-[0.62em] w-[0.62em]">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
-                    <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
-                  </span>
-                </span>
-                <span
-                  className={`font-black uppercase tracking-wider leading-tight text-[length:calc(var(--ariza-main-fs,13px)*1.08)] ${
-                    isLightBg
-                      ? 'text-black drop-shadow-[0_1px_1px_rgba(255,255,255,0.75)]'
-                      : 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]'
-                  }`}
-                >
-                  MÜDAHALE EDİLİYOR
-                </span>
-              </div>
+              {isPaused ? (
+                <>
+                  <div className="inline-flex items-center gap-1.5 bg-black/90 text-[#FFD700] border-2 border-[#FFD700] px-2.5 py-0.5 rounded-xs shadow-[0_0_10px_rgba(255,215,0,0.3)]">
+                    <Pause className="w-[0.95em] h-[0.95em] shrink-0 fill-[#FFD700] text-[#FFD700]" />
+                    <span className="font-black uppercase tracking-wider leading-tight text-[length:calc(var(--ariza-main-fs,13px)*1.04)]">
+                      DURAKLATILDI
+                    </span>
+                    {ariza.breakReason && (
+                      <>
+                        <span className="text-[#FFD700]/60 font-black">•</span>
+                        <span className="font-black uppercase tracking-wider leading-tight text-[length:calc(var(--ariza-main-fs,13px)*1.04)]">
+                          {ariza.breakReason}
+                        </span>
+                      </>
+                    )}
+                  </div>
 
-              {anaBakimci && (
-                <span
-                  className="inline-flex items-center gap-1 bg-black/90 text-[#FFD700] border border-[#FFD700]/40 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
-                >
-                  <span className="text-white/75 text-[0.78em] font-extrabold">MÜDAHALE EDEN:</span>
-                  <span>{formatShortName(anaBakimci)}</span>
-                </span>
-              )}
+                  {anaBakimci && (
+                    <span className="inline-flex items-center gap-1 bg-black/85 text-white border border-[#FFD700]/45 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs">
+                      <span className="text-[#FFD700]/80 text-[0.78em] font-extrabold">BAKIMCI:</span>
+                      <span>{formatShortName(anaBakimci)}</span>
+                    </span>
+                  )}
 
-              {helpersList.length > 0 && (
-                <span
-                  className="inline-flex items-center gap-1 bg-black/90 text-white border border-cyan-300/45 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
-                >
-                  <span className="text-cyan-300 text-[0.78em] font-extrabold">YARDIMCI:</span>
-                  <span>{helpersList.map((h) => formatShortName(h)).join(', ')}</span>
-                </span>
+                  {helpersList.length > 0 && (
+                    <span className="inline-flex items-center gap-1 bg-black/85 text-white border border-[#FFD700]/35 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs">
+                      <span className="text-cyan-300 text-[0.78em] font-extrabold">YARDIMCI:</span>
+                      <span>{helpersList.map((h) => formatShortName(h)).join(', ')}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex items-center justify-center rounded-full bg-black/85 p-[3px] shrink-0">
+                      <span className="relative flex h-[0.62em] w-[0.62em]">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
+                        <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
+                      </span>
+                    </span>
+                    <span
+                      className={`font-black uppercase tracking-wider leading-tight text-[length:calc(var(--ariza-main-fs,13px)*1.08)] ${
+                        isLightBg
+                          ? 'text-black drop-shadow-[0_1px_1px_rgba(255,255,255,0.75)]'
+                          : 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]'
+                      }`}
+                    >
+                      MÜDAHALE EDİLİYOR
+                    </span>
+                  </div>
+
+                  {anaBakimci && (
+                    <span
+                      className="inline-flex items-center gap-1 bg-black/90 text-[#FFD700] border border-[#FFD700]/40 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
+                    >
+                      <span className="text-white/75 text-[0.78em] font-extrabold">MÜDAHALE EDEN:</span>
+                      <span>{formatShortName(anaBakimci)}</span>
+                    </span>
+                  )}
+
+                  {helpersList.length > 0 && (
+                    <span
+                      className="inline-flex items-center gap-1 bg-black/90 text-white border border-cyan-300/45 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
+                    >
+                      <span className="text-cyan-300 text-[0.78em] font-extrabold">YARDIMCI:</span>
+                      <span>{helpersList.map((h) => formatShortName(h)).join(', ')}</span>
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>

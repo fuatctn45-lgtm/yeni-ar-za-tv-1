@@ -78,7 +78,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     const arizaById = new Map<string, Ariza>();
     allArizalar.forEach((a) => arizaById.set(a.id, a));
 
-    // 1. arizalar koleksiyonunda aktif müdahalede (MÜDAHALE / MÜDAHALE EDİLİYOR) olan operatörleri haritala
+    // 1. arizalar koleksiyonunda aktif müdahalede veya duraklatılmış (mola) olan operatörleri haritala
     const busyFromFaults = new Map<
       string,
       { displayName: string; role: 'ANA' | 'YRD'; arizalar: Ariza[] }
@@ -86,7 +86,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
 
     activeFaults.forEach((ariza) => {
       const statusInfo = getArizaStatusInfo(ariza);
-      if (!statusInfo.isUnderIntervention) return;
+      if (!statusInfo.isUnderIntervention && !statusInfo.isPaused) return;
 
       const { anaBakimci, yardimciBakimcilar } = getActiveTechnicians(ariza);
 
@@ -370,9 +370,10 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
               className={`shrink-0 inline-flex items-center gap-1 bg-black text-[#FFD700] border border-[#FFD700] text-[length:var(--op-badge-fs)] uppercase px-1.5 py-0.5 tracking-wide leading-none shadow-[0_0_8px_rgba(255,215,0,0.3)] ${
                 isThin ? 'font-normal' : 'font-black'
               }`}
+              title={primaryAriza?.breakReason ? `Duraklatıldı (${primaryAriza.breakReason})` : 'Duraklatıldı'}
             >
               <Pause className="w-[0.85em] h-[0.85em] shrink-0 fill-[#FFD700] text-[#FFD700]" />
-              <span>DURAKLATILDI</span>
+              <span>{primaryAriza?.breakReason ? primaryAriza.breakReason : 'DURAKLATILDI'}</span>
             </span>
           ) : (
             <span

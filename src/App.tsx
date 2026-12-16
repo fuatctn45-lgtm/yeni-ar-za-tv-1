@@ -298,8 +298,9 @@ export default function App() {
       }
 
       // 2. Kullanıcı Kuralı: "müdahel olan makineleri üste taşı sarkanda olsa dahi"
-      // Müdahale altındaki tüm makineler (sarkan/devreden veya planlı bakım olsa bile) ana üst tabloya taşınır
-      if (getArizaStatusInfo(a).isUnderIntervention) {
+      // Müdahale altındaki veya duraklatılan (çay molası vb.) makineler ana üst tabloda görünür kalır
+      const stInfo = getArizaStatusInfo(a);
+      if (stInfo.isUnderIntervention || stInfo.isPaused) {
         active.push(a);
         return;
       }
@@ -321,12 +322,14 @@ export default function App() {
       active.push(a);
     });
 
-    // 1. Üst tablo sıralaması: Müdahale edilen makineler kesinlikle EN ÜSTTE, ardından en yeni gelenler
+    // 1. Üst tablo sıralaması: Müdahale edilen makineler EN ÜSTTE, ardından duraklatılanlar, ardından en yeni gelenler
     active.sort((a, b) => {
-      const hasInterventionA = getArizaStatusInfo(a).isUnderIntervention;
-      const hasInterventionB = getArizaStatusInfo(b).isUnderIntervention;
-      if (hasInterventionA !== hasInterventionB) {
-        return hasInterventionA ? -1 : 1;
+      const infoA = getArizaStatusInfo(a);
+      const infoB = getArizaStatusInfo(b);
+      const rankA = infoA.isUnderIntervention ? 0 : infoA.isPaused ? 1 : 2;
+      const rankB = infoB.isUnderIntervention ? 0 : infoB.isPaused ? 1 : 2;
+      if (rankA !== rankB) {
+        return rankA - rankB;
       }
       return getSortTimestamp(b) - getSortTimestamp(a);
     });
