@@ -148,7 +148,34 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
     ? `border-y-2 border-y-black border-r ${cellBorder} first:border-l-2 first:border-l-black last:border-r-2 last:border-r-black`
     : `border-y border-r first:border-l ${cellBorder}`;
   const passiveCellClass = isPaused ? 'opacity-45' : '';
-  const rowBgColor = isPaused ? hexToRgba(jobConfig.hex, 0.14) : jobConfig.hex;
+  const rowBgColor = isPaused
+    ? hexToRgba(jobConfig.hex, 0.14)
+    : isUnderIntervention
+    ? 'transparent'
+    : jobConfig.hex;
+  const solidCellStyle = isUnderIntervention ? { backgroundColor: jobConfig.hex } : undefined;
+  const frostedCellBgColor = hexToRgba(jobConfig.hex, isLightBg ? 0.30 : 0.22);
+
+  const openingTimeDisplay = (() => {
+    const timeStr = formatTimeOnly(ariza.createdAt);
+    if (!isOld) return timeStr;
+    const d = parseFirestoreDate(ariza.createdAt);
+    if (!d) return timeStr;
+    const dayMonth = d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+    return `${dayMonth} ${timeStr}`;
+  })();
+
+  const interventionOverlayTitle = [
+    'MÜDAHALE EDİLİYOR',
+    anaBakimci ? `Müdahale Eden: ${anaBakimci}` : '',
+    helpersList.length > 0 ? `Yardımcı: ${helpersList.join(', ')}` : '',
+    `İş Açıklaması: ${ariza.description || 'Açıklama girilmedi'}`,
+    `Arıza Türü: ${ariza.jobType || jobConfig.name}`,
+    ariza.userName ? `Arızayı Açan: ${ariza.userName}` : '',
+    `Açılma Zamanı: ${formatDateFull(ariza.createdAt)}`,
+  ]
+    .filter(Boolean)
+    .join(' | ');
 
   return (
     <tr
@@ -163,7 +190,10 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       }`}
     >
       {/* 1. SÜTUN: DURUM (Oto genişlik, Excel hücre çizgili — Duraklatıldı rozeti her zaman tam canlı #FFD700) */}
-      <td className={`w-px ${rowBorderClass} px-1.5 py-0.5 whitespace-nowrap align-middle`}>
+      <td
+        style={solidCellStyle}
+        className={`w-px ${rowBorderClass} px-1.5 py-0.5 whitespace-nowrap align-middle`}
+      >
         <div className="flex items-center gap-1">
           {isNewArrival && (
             <span className="text-[length:var(--ariza-new-fs,9px)] font-black uppercase mr-0.5 bg-red-600 text-white px-1 py-0.5 animate-pulse rounded-xs shadow-xs shrink-0 leading-none">
@@ -194,7 +224,10 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
       </td>
 
       {/* 2. SÜTUN: MAKİNE (Oto genişlik, kalın ve ayarlanabilir boyut) */}
-      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}>
+      <td
+        style={solidCellStyle}
+        className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}
+      >
         <span
           className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black uppercase tracking-tight block whitespace-nowrap ${passiveCellClass}`}
           title={ariza.machine}
@@ -203,80 +236,160 @@ export const ArizaRow: React.FC<ArizaRowProps> = ({
         </span>
       </td>
 
-      {/* 3. SÜTUN: İŞ AÇIKLAMASI (Maksimum genişlik, kalın ve ayarlanabilir boyut) */}
-      <td className={`w-full min-w-[140px] ${rowBorderClass} px-2 py-0.5 whitespace-normal break-words align-middle`}>
-        <span
-          className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black tracking-tight block whitespace-normal break-words ${mutedTextColor} ${passiveCellClass}`}
-          title={ariza.description}
+      {isUnderIntervention ? (
+        /* 3-7. SÜTUNLAR BİRLEŞİK MÜDAHALE KATMANI: Yalnızca bu pasif alanda soluk renk + buzlu cam efekti, üstte net kalın MÜDAHALE EDİLİYOR + Bakımcılar */
+        <td
+          colSpan={5}
+          style={{ backgroundColor: frostedCellBgColor }}
+          className={`relative ${rowBorderClass} p-0 align-middle overflow-hidden ${
+            isLightBg ? 'text-slate-950' : 'text-white'
+          }`}
+          title={interventionOverlayTitle}
         >
-          {ariza.description || 'Açıklama girilmedi'}
-        </span>
-      </td>
-
-      {/* 4. SÜTUN: ARIZA TÜRÜ (Oto genişlik, tam görünür) */}
-      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}>
-        <span
-          className={`text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold uppercase tracking-wider block whitespace-nowrap ${passiveCellClass}`}
-          title={ariza.jobType || jobConfig.name}
-        >
-          {ariza.jobType || jobConfig.name}
-        </span>
-      </td>
-
-      {/* 5. SÜTUN: ARIZAYI AÇAN (Oto genişlik) */}
-      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
-        <span className={passiveCellClass}>
-          {ariza.userName ? (
-            <span className="uppercase whitespace-nowrap" title={`Arızayı Açan: ${ariza.userName}`}>
-              {formatShortName(ariza.userName)}
-            </span>
-          ) : (
-            <span className="opacity-60 font-normal">-</span>
-          )}
-        </span>
-      </td>
-
-      {/* 6. SÜTUN: BAKIMCILAR (ANA / YRD) (Oto genişlik) */}
-      <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
-        <div className={`flex items-center gap-1.5 whitespace-nowrap ${passiveCellClass}`}>
-          {anaBakimci ? (
-            <span className="uppercase whitespace-nowrap" title={`Ana Bakımcı: ${anaBakimci}`}>
-              Ana: {formatShortName(anaBakimci)}
-            </span>
-          ) : helpersList.length === 0 ? (
-            <span className="opacity-60 font-normal">-</span>
-          ) : null}
-
-          {helpersList.length > 0 && (
-            <span
-              className="uppercase opacity-90 whitespace-nowrap"
-              title={`Yardımcı Bakımcı: ${helpersList.join(', ')}`}
+          <div className="grid grid-cols-1 grid-rows-1 items-stretch w-full min-h-full">
+            {/* Altta buzlu cam arkasında şeffaf & hafif bulanık kalan orijinal 5 sütun verisi */}
+            <div
+              aria-hidden="true"
+              className="col-start-1 row-start-1 opacity-30 blur-[1.6px] pointer-events-none select-none flex items-center justify-between gap-4 w-full min-w-0 px-2 py-1"
             >
-              (Yrd: {helpersList.map((h) => formatShortName(h)).join(', ')})
-            </span>
-          )}
-        </div>
-      </td>
+              <span
+                className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black tracking-tight flex-1 min-w-0 whitespace-normal break-words ${
+                  isLightBg ? 'text-slate-900' : 'text-white/90'
+                }`}
+              >
+                {ariza.description || 'Açıklama girilmedi'}
+              </span>
+              <div className="flex items-center gap-4 shrink-0 text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold uppercase whitespace-nowrap">
+                <span>{ariza.jobType || jobConfig.name}</span>
+                <span>{ariza.userName ? formatShortName(ariza.userName) : '-'}</span>
+                <span>
+                  {anaBakimci ? `Ana: ${formatShortName(anaBakimci)}` : '-'}
+                  {helpersList.length > 0
+                    ? ` (Yrd: ${helpersList.map((h) => formatShortName(h)).join(', ')})`
+                    : ''}
+                </span>
+                <span className="font-mono">{openingTimeDisplay}</span>
+              </div>
+            </div>
 
-      {/* 7. SÜTUN: AÇILMA SAATİ (Oto genişlik) */}
-      <td
-        className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-mono font-bold`}
-        title={`Açılma Zamanı: ${formatDateFull(ariza.createdAt)}`}
-      >
-        <span className={passiveCellClass}>
-          {(() => {
-            const timeStr = formatTimeOnly(ariza.createdAt);
-            if (!isOld) return timeStr;
-            const d = parseFirestoreDate(ariza.createdAt);
-            if (!d) return timeStr;
-            const dayMonth = d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
-            return `${dayMonth} ${timeStr}`;
-          })()}
-        </span>
-      </td>
+            {/* Buzlu cam (frosted glass) yüzeyi + üstte net ve kalın MÜDAHALE EDİLİYOR + Müdahale Eden ve Yardımcılar */}
+            <div
+              className={`col-start-1 row-start-1 z-10 flex items-center justify-center flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 pointer-events-none backdrop-blur-md ${
+                isLightBg
+                  ? 'bg-gradient-to-r from-white/55 via-white/38 to-white/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(0,0,0,0.08)]'
+                  : 'bg-gradient-to-r from-white/[0.14] via-white/[0.08] to-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),inset_0_-1px_0_rgba(255,255,255,0.10)]'
+              }`}
+            >
+              <div className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center justify-center rounded-full bg-black/85 p-[3px] shrink-0">
+                  <span className="relative flex h-[0.62em] w-[0.62em]">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
+                    <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
+                  </span>
+                </span>
+                <span
+                  className={`font-black uppercase tracking-wider leading-tight text-[length:calc(var(--ariza-main-fs,13px)*1.08)] ${
+                    isLightBg
+                      ? 'text-black drop-shadow-[0_1px_1px_rgba(255,255,255,0.75)]'
+                      : 'text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]'
+                  }`}
+                >
+                  MÜDAHALE EDİLİYOR
+                </span>
+              </div>
+
+              {anaBakimci && (
+                <span
+                  className="inline-flex items-center gap-1 bg-black/90 text-[#FFD700] border border-[#FFD700]/40 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
+                >
+                  <span className="text-white/75 text-[0.78em] font-extrabold">MÜDAHALE EDEN:</span>
+                  <span>{formatShortName(anaBakimci)}</span>
+                </span>
+              )}
+
+              {helpersList.length > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 bg-black/90 text-white border border-cyan-300/45 px-2 py-0.5 rounded-xs font-black uppercase tracking-wide leading-none text-[length:var(--ariza-main-fs,13px)] shadow-xs"
+                >
+                  <span className="text-cyan-300 text-[0.78em] font-extrabold">YARDIMCI:</span>
+                  <span>{helpersList.map((h) => formatShortName(h)).join(', ')}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </td>
+      ) : (
+        <>
+          {/* 3. SÜTUN: İŞ AÇIKLAMASI (Maksimum genişlik, kalın ve ayarlanabilir boyut) */}
+          <td className={`w-full min-w-[140px] ${rowBorderClass} px-2 py-0.5 whitespace-normal break-words align-middle`}>
+            <span
+              className={`text-[length:var(--ariza-main-fs,13px)] leading-tight font-black tracking-tight block whitespace-normal break-words ${mutedTextColor} ${passiveCellClass}`}
+              title={ariza.description}
+            >
+              {ariza.description || 'Açıklama girilmedi'}
+            </span>
+          </td>
+
+          {/* 4. SÜTUN: ARIZA TÜRÜ (Oto genişlik, tam görünür) */}
+          <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle`}>
+            <span
+              className={`text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold uppercase tracking-wider block whitespace-nowrap ${passiveCellClass}`}
+              title={ariza.jobType || jobConfig.name}
+            >
+              {ariza.jobType || jobConfig.name}
+            </span>
+          </td>
+
+          {/* 5. SÜTUN: ARIZAYI AÇAN (Oto genişlik) */}
+          <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
+            <span className={passiveCellClass}>
+              {ariza.userName ? (
+                <span className="uppercase whitespace-nowrap" title={`Arızayı Açan: ${ariza.userName}`}>
+                  {formatShortName(ariza.userName)}
+                </span>
+              ) : (
+                <span className="opacity-60 font-normal">-</span>
+              )}
+            </span>
+          </td>
+
+          {/* 6. SÜTUN: BAKIMCILAR (ANA / YRD) (Oto genişlik) */}
+          <td className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-bold`}>
+            <div className={`flex items-center gap-1.5 whitespace-nowrap ${passiveCellClass}`}>
+              {anaBakimci ? (
+                <span className="uppercase whitespace-nowrap" title={`Ana Bakımcı: ${anaBakimci}`}>
+                  Ana: {formatShortName(anaBakimci)}
+                </span>
+              ) : helpersList.length === 0 ? (
+                <span className="opacity-60 font-normal">-</span>
+              ) : null}
+
+              {helpersList.length > 0 && (
+                <span
+                  className="uppercase opacity-90 whitespace-nowrap"
+                  title={`Yardımcı Bakımcı: ${helpersList.join(', ')}`}
+                >
+                  (Yrd: {helpersList.map((h) => formatShortName(h)).join(', ')})
+                </span>
+              )}
+            </div>
+          </td>
+
+          {/* 7. SÜTUN: AÇILMA SAATİ (Oto genişlik) */}
+          <td
+            className={`w-px ${rowBorderClass} px-2 py-0.5 whitespace-nowrap align-middle text-[length:var(--ariza-sec-fs,11px)] leading-tight font-mono font-bold`}
+            title={`Açılma Zamanı: ${formatDateFull(ariza.createdAt)}`}
+          >
+            <span className={passiveCellClass}>{openingTimeDisplay}</span>
+          </td>
+        </>
+      )}
 
       {/* 8. SÜTUN: İŞLEM / DETAY OKU (Oto genişlik) */}
-      <td className={`w-px ${rowBorderClass} px-1 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}>
+      <td
+        style={solidCellStyle}
+        className={`w-px ${rowBorderClass} px-1 py-0.5 text-center align-middle whitespace-nowrap text-[length:var(--ariza-sec-fs,11px)]`}
+      >
         {!isOld && (
           <ChevronRight
             className={`w-[1.1em] h-[1.1em] mx-auto transition-transform group-hover:translate-x-0.5 ${

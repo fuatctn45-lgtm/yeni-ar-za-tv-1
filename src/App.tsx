@@ -88,6 +88,38 @@ export default function App() {
     }));
   };
 
+  // Devreden / Sarkan ekranı açıkken fare (veya dokunma/klavye) 10 sn hareketsiz kalırsa otomatik küçült
+  useEffect(() => {
+    if (!isDevredenOpen) return;
+
+    const DEVREDEN_IDLE_CLOSE_MS = 10_000;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetIdleTimer = () => {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        setIsDevredenOpen(false);
+      }, DEVREDEN_IDLE_CLOSE_MS);
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'mousemove',
+      'mousedown',
+      'wheel',
+      'touchstart',
+      'touchmove',
+      'keydown',
+    ];
+
+    events.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      events.forEach((evt) => window.removeEventListener(evt, resetIdleTimer));
+    };
+  }, [isDevredenOpen]);
+
   // Yazı boyutu ayarları (Bakım Opları & Arıza Satırları, 4px - 60px, localStorage kalıcı)
   const [fontSettings, setFontSettings] = useState<FontSettings>(() => loadFontSettings());
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
