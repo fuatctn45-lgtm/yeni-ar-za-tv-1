@@ -7,6 +7,7 @@ import {
   Type,
   Users,
   TableProperties,
+  MessageSquare,
   Tv,
   Palette,
   Check,
@@ -27,6 +28,7 @@ export interface FontSettings {
   operatorFontSize: number; // 4 - 60 (px)
   operatorFontWeight: OperatorFontWeight; // 'bold' (Kalın) | 'thin' (İnce)
   arizaRowFontSize: number; // 4 - 60 (px)
+  messageFontSize: number; // 4 - 60 (px) — Ekip Sohbeti mesaj yazı boyutu
   backgroundColor: string; // Ekran arka plan rengi (#HEX)
 }
 
@@ -57,6 +59,7 @@ export function getDefaultFontSettings(): FontSettings {
     operatorFontSize: 12,
     operatorFontWeight: 'bold',
     arizaRowFontSize: 13,
+    messageFontSize: 12,
     backgroundColor: DEFAULT_BG_COLOR,
   };
 }
@@ -66,6 +69,7 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   operatorFontSize: 12,
   operatorFontWeight: 'bold',
   arizaRowFontSize: 13,
+  messageFontSize: 12,
   backgroundColor: DEFAULT_BG_COLOR,
 };
 
@@ -108,6 +112,10 @@ export function loadFontSettings(): FontSettings {
       arizaRowFontSize: clampFontSize(
         Number(parsed?.arizaRowFontSize),
         defaults.arizaRowFontSize
+      ),
+      messageFontSize: clampFontSize(
+        Number(parsed?.messageFontSize),
+        defaults.messageFontSize
       ),
       backgroundColor: sanitizeHexColor(parsed?.backgroundColor, defaults.backgroundColor),
     };
@@ -153,6 +161,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   const [scaleDraft, setScaleDraft] = useState<string>(String(settings.screenScale));
   const [opDraft, setOpDraft] = useState<string>(String(settings.operatorFontSize));
   const [arizaDraft, setArizaDraft] = useState<string>(String(settings.arizaRowFontSize));
+  const [msgDraft, setMsgDraft] = useState<string>(String(settings.messageFontSize));
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState<boolean>(false);
 
   const lightBg = isLightColor(settings.backgroundColor);
@@ -169,6 +178,10 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   useEffect(() => {
     setArizaDraft(String(settings.arizaRowFontSize));
   }, [settings.arizaRowFontSize]);
+
+  useEffect(() => {
+    setMsgDraft(String(settings.messageFontSize));
+  }, [settings.messageFontSize]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -201,6 +214,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     });
   };
 
+  const updateMessageSize = (val: number) => {
+    onChange({
+      ...settings,
+      messageFontSize: clampFontSize(val, settings.messageFontSize),
+    });
+  };
+
   const commitScaleDraft = () => {
     const parsed = parseInt(scaleDraft, 10);
     const next = clampScreenScale(parsed, settings.screenScale);
@@ -220,6 +240,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     const next = clampFontSize(parsed, settings.arizaRowFontSize);
     updateArizaSize(next);
     setArizaDraft(String(next));
+  };
+
+  const commitMsgDraft = () => {
+    const parsed = parseInt(msgDraft, 10);
+    const next = clampFontSize(parsed, settings.messageFontSize);
+    updateMessageSize(next);
+    setMsgDraft(String(next));
   };
 
   return (
@@ -538,6 +565,77 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
             value={settings.arizaRowFontSize}
             onChange={(e) => updateArizaSize(Number(e.target.value))}
             className="w-full accent-cyan-400 cursor-pointer h-2 bg-slate-800"
+          />
+
+          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+            <span>{MIN_FONT_SIZE} px</span>
+            <span>32 px</span>
+            <span>{MAX_FONT_SIZE} px</span>
+          </div>
+        </div>
+
+        {/* 4. Ekip Sohbeti Mesaj Yazı Boyutu */}
+        <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="message-font-range"
+              className="flex items-center gap-1.5 text-xs font-black uppercase text-sky-300 tracking-wide"
+            >
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+              <span>Ekip Mesajları</span>
+            </label>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => updateMessageSize(settings.messageFontSize - 1)}
+                disabled={settings.messageFontSize <= MIN_FONT_SIZE}
+                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                title="Küçült"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <input
+                type="number"
+                min={MIN_FONT_SIZE}
+                max={MAX_FONT_SIZE}
+                value={msgDraft}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setMsgDraft(raw);
+                  const n = parseInt(raw, 10);
+                  if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
+                    updateMessageSize(n);
+                  }
+                }}
+                onBlur={commitMsgDraft}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') commitMsgDraft();
+                }}
+                className="w-14 h-7 bg-slate-950 border border-sky-500/60 text-center font-mono text-xs font-black text-sky-300 focus:outline-none focus:border-sky-400"
+                aria-label="Ekip Mesajları Yazı Boyutu (px)"
+              />
+              <button
+                type="button"
+                onClick={() => updateMessageSize(settings.messageFontSize + 1)}
+                disabled={settings.messageFontSize >= MAX_FONT_SIZE}
+                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                title="Büyüt"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+            </div>
+          </div>
+
+          <input
+            id="message-font-range"
+            type="range"
+            min={MIN_FONT_SIZE}
+            max={MAX_FONT_SIZE}
+            step={1}
+            value={settings.messageFontSize}
+            onChange={(e) => updateMessageSize(Number(e.target.value))}
+            className="w-full accent-sky-400 cursor-pointer h-2 bg-slate-800"
           />
 
           <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">

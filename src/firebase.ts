@@ -3,6 +3,9 @@ import {
   getFirestore,
   collection,
   doc,
+  query,
+  orderBy,
+  limit,
   onSnapshot,
   updateDoc,
   setDoc,
@@ -13,7 +16,7 @@ import {
   Timestamp
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import { Ariza, AppConfig, PlantSettings, Intervention, BakimOp } from './types';
+import { Ariza, AppConfig, PlantSettings, Intervention, BakimOp, ChatMessage } from './types';
 
 // Skill error handling format
 export enum OperationType {
@@ -459,6 +462,130 @@ export async function fetchBakimOplariDirect(): Promise<BakimOp[]> {
     return items;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, 'bakimOplari');
+    throw error;
+  }
+}
+
+function mapDocToChatMessage(id: string, data: any): ChatMessage {
+  return {
+    id,
+    senderName: (data.senderName || data.sender || data.userName || '').trim(),
+    senderDiscipline: (data.senderDiscipline || data.discipline || data.role || '').trim(),
+    senderUid: data.senderUid || null,
+    text: (data.text || data.message || '').trim(),
+    machine: typeof data.machine === 'string' && data.machine.trim() ? data.machine.trim() : null,
+    faultId: typeof data.faultId === 'string' && data.faultId.trim() ? data.faultId.trim() : null,
+    createdAt: data.createdAt || data.timestamp || null,
+  };
+}
+
+/**
+ * Kota dostu Ekip Sohbeti (mesajlar) canlı dinleyicisi:
+ * - Yalnızca en son `maxMessages` (varsayılan 25) mesajı okur (`orderBy + limit`).
+ * - Periyodik sorgu/polling yoktur; yalnızca yeni mesaj gelince tek okuma harcar.
+ * - Kota dolumu veya yetki hatasında tekrar bağlanıp kota tüketmez.
+ */
+export function subscribeToMesajlar(
+  onData: (messages: ChatMessage[]) => void,
+  onError?: (err: any) => void,
+  maxMessages: number = 25
+): () => void {
+  let isDisposed = false;
+  let activeUnsub: (() => void) | null = null;
+  let reconnectTimer: any = null;
+  let retryDelayMs = 20000;
+
+  function scheduleReconnect(error?: any) {
+    const code = error?.code || '';
+    if (code === 'resource-exhausted' || code === 'permission-denied') {
+      return;
+    }
+    clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      connect();
+    }, retryDelayMs);
+    retryDelayMs = Math.min(60000, retryDelayMs * 2);
+  }
+
+  function connect() {
+    if (isDisposed) return;
+    try {
+      const q = query(
+        collection(db, 'mesajlar'),
+        orderBy('createdAt', 'desc'),
+        limit(maxMessages)
+      );
+      activeUnsub = onSnapshot(
+        q,
+        (snapshot) => {
+          if (isDisposed) return;
+          retryDelayMs = 20000;
+          const items: ChatMessage[] = [];
+          snapshot.forEach((docSnap) => {
+            const msg = mapDocToChatMessage(docSnap.id, docSnap.data());
+            if (msg.text) {
+              items.push(msg);
+            }
+          });
+          // Kronolojik sıraya çevir (en eski üstte, en yeni altta)
+          items.reverse();
+          onData(items);
+        },
+        (error) => {
+          if (isDisposed) return;
+          handleFirestoreError(error, OperationType.GET, 'mesajlar');
+          if (onError) onError(error);
+          if (activeUnsub) {
+            try {
+              activeUnsub();
+            } catch (e) {}
+            activeUnsub = null;
+          }
+          scheduleReconnect(error);
+        }
+      );
+    } catch (err) {
+      if (isDisposed) return;
+      if (onError) onError(err);
+      scheduleReconnect(err);
+    }
+  }
+
+  connect();
+
+  return () => {
+    isDisposed = true;
+    clearTimeout(reconnectTimer);
+    if (activeUnsub) {
+      try {
+        activeUnsub();
+      } catch (e) {}
+    }
+  };
+}
+
+/**
+ * Manuel yenileme için sınırlı mesaj okuması (kota dostu limitli sorgu)
+ */
+export async function fetchMesajlarDirect(maxMessages: number = 25): Promise<ChatMessage[]> {
+  try {
+    const q = query(
+      collection(db, 'mesajlar'),
+      orderBy('createdAt', 'desc'),
+      limit(maxMessages)
+    );
+    const snapshot = await getDocs(q);
+    const items: ChatMessage[] = [];
+    snapshot.forEach((docSnap) => {
+      const msg = mapDocToChatMessage(docSnap.id, docSnap.data());
+      if (msg.text) {
+        items.push(msg);
+      }
+    });
+    items.reverse();
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'mesajlar');
     throw error;
   }
 }

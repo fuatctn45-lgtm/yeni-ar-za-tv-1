@@ -2,10 +2,12 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   subscribeToArizalar,
   subscribeToBakimOplari,
+  subscribeToMesajlar,
   fetchAllArizalarDirect,
-  fetchBakimOplariDirect
+  fetchBakimOplariDirect,
+  fetchMesajlarDirect
 } from './firebase';
-import { Ariza, BakimOp } from './types';
+import { Ariza, BakimOp, ChatMessage } from './types';
 import {
   parseFirestoreDate,
   formatTimeOnly,
@@ -40,6 +42,7 @@ import {
 export default function App() {
   const [arizalar, setArizalar] = useState<Ariza[]>([]);
   const [bakimOplari, setBakimOplari] = useState<BakimOp[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -214,6 +217,11 @@ export default function App() {
       markSync();
     });
 
+    // Kota dostu Ekip Sohbeti dinleyicisi (yalnızca son 25 mesaj, periyodik sorgusuz)
+    const unsubMesajlar = subscribeToMesajlar((msgs) => {
+      setMessages(msgs);
+    }, undefined, 25);
+
     // Tarayıcı ağ durumu dinleyicisi (sıfır Firestore okuması ile anlık bağlantı kontrolü)
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -223,6 +231,7 @@ export default function App() {
     return () => {
       unsubArizalar();
       unsubBakimOplari();
+      unsubMesajlar();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
@@ -247,12 +256,14 @@ export default function App() {
   // Manuel Yenileme
   const handleManualRefresh = async () => {
     try {
-      const [freshData, freshOps] = await Promise.all([
+      const [freshData, freshOps, freshMsgs] = await Promise.all([
         fetchAllArizalarDirect(),
         fetchBakimOplariDirect().catch(() => null),
+        fetchMesajlarDirect(25).catch(() => null),
       ]);
       setArizalar(freshData);
       if (freshOps) setBakimOplari(freshOps);
+      if (freshMsgs) setMessages(freshMsgs);
       setLastSyncTime(
         new Date().toLocaleTimeString('tr-TR', {
           hour: '2-digit',
@@ -504,9 +515,11 @@ export default function App() {
           bakimOplari={bakimOplari}
           activeFaults={allUnresolved}
           allArizalar={arizalar}
+          messages={messages}
           onSelectAriza={(a) => setSelectedAriza(a)}
           fontSize={fontSettings.operatorFontSize}
           fontWeight={fontSettings.operatorFontWeight}
+          messageFontSize={fontSettings.messageFontSize}
           backgroundColor={fontSettings.backgroundColor}
         />
 

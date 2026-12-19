@@ -1,19 +1,22 @@
 import React, { useMemo } from 'react';
 import { Wrench, Zap, Shield, User, Pause } from 'lucide-react';
-import { Ariza, BakimOp, Operator } from '../types';
+import { Ariza, BakimOp, ChatMessage, Operator } from '../types';
 import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
 import { formatElapsedTime } from '../utils/date';
 import { isLightColor } from '../utils/theme';
+import { TeamChatPanel } from './TeamChatPanel';
 
 interface OperatorsSidebarProps {
   bakimOplari: BakimOp[];
   fallbackOperators?: Operator[];
   activeFaults: Ariza[];
   allArizalar: Ariza[];
+  messages?: ChatMessage[];
   onSelectAriza: (ariza: Ariza) => void;
   fontSize?: number;
   fontWeight?: 'bold' | 'thin';
+  messageFontSize?: number;
   backgroundColor?: string;
 }
 
@@ -67,9 +70,11 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   fallbackOperators = [],
   activeFaults,
   allArizalar,
+  messages = [],
   onSelectAriza,
   fontSize = 12,
   fontWeight = 'bold',
+  messageFontSize = 12,
   backgroundColor = '#020617',
 }) => {
   const isThin = fontWeight === 'thin';
@@ -479,7 +484,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       </div>
 
       {/* Veritabanı bakimOplari Disiplinine Göre Gruplanmış Aşağı Doğru Liste */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="shrink-0 max-h-[58%] overflow-y-auto">
         {totalOperators === 0 ? (
           <div className={`p-3 text-center text-[10px] font-bold uppercase ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
             Operatör verisi yükleniyor...
@@ -565,6 +570,15 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           </>
         )}
       </div>
+
+      {/* Alt Boş Alanda Ekip Sohbeti (Sistem İçi Mesajlar) */}
+      <TeamChatPanel
+        messages={messages}
+        allArizalar={allArizalar}
+        onSelectAriza={onSelectAriza}
+        fontSize={messageFontSize}
+        backgroundColor={backgroundColor}
+      />
 
       {/* Alt Özet Çubuğu */}
       <div

@@ -93,3 +93,14 @@ export interface PlantSettings {
     lastSyncDate?: string;
   };
 }
+
+export interface ChatMessage {
+  id: string;
+  senderName: string;
+  senderDiscipline: string;
+  senderUid?: string | null;
+  text: string;
+  machine?: string | null;
+  faultId?: string | null;
+  createdAt?: any;
+}
