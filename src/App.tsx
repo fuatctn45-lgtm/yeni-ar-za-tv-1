@@ -277,15 +277,11 @@ export default function App() {
     }
   };
 
-  // 3. Sıralama Fonksiyonu: HER YENİ GELEN KESİNLİKLE EN ÜSTE GELECEK
+  // 3. Sıralama Fonksiyonu: En yeni arıza her zaman en üstte, eski arızalar aşağı doğru kayar
   const getSortTimestamp = (a: Ariza): number => {
-    // Canlı oturumda yeni düşen bir kayıt henüz kapatılmadıysa en üstte tut
-    if (sessionNewArrivalIds.has(a.id) && !isFaultClosed(a)) {
-      return Number.MAX_SAFE_INTEGER;
-    }
     const d = parseFirestoreDate(a.createdAt);
     if (!d || isNaN(d.getTime())) {
-      // Henüz server timestamp yazılmamış yeni kayıtları en üstte tutmak için şu anki zamanı ver
+      // Henüz server timestamp yazılmamış anlık yeni kayıtları en üstte tut
       return Date.now();
     }
     return d.getTime();
@@ -349,17 +345,8 @@ export default function App() {
       active.push(a);
     });
 
-    // 1. Üst tablo sıralaması: Müdahale edilen makineler EN ÜSTTE, ardından duraklatılanlar, ardından en yeni gelenler
-    active.sort((a, b) => {
-      const infoA = getArizaStatusInfo(a);
-      const infoB = getArizaStatusInfo(b);
-      const rankA = infoA.isUnderIntervention ? 0 : infoA.isPaused ? 1 : 2;
-      const rankB = infoB.isUnderIntervention ? 0 : infoB.isPaused ? 1 : 2;
-      if (rankA !== rankB) {
-        return rankA - rankB;
-      }
-      return getSortTimestamp(b) - getSortTimestamp(a);
-    });
+    // 1. Üst tablo sıralaması: Yeni gelen arızalar her zaman EN ÜSTTE, eski arızalar aşağı doğru kayar
+    active.sort((a, b) => getSortTimestamp(b) - getSortTimestamp(a));
 
     // 2. Kullanıcı İstekleri:
     // - "devredeb aızaları tür,ne göre sıral sıralma 1 mek 2 elek 3 isg 4 tekrar eden 5 planlam gibi olsun sıralam"
