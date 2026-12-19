@@ -280,8 +280,23 @@ export default function App() {
     return d.getTime();
   };
 
+  // Gece 00:00 geçildiğinde sayfa yenilenmese bile önceki günün müdahalesiz arızalarını otomatik Sarkan'a düşür
+  const getTodayKey = () => {
+    const n = new Date();
+    return `${n.getFullYear()}-${n.getMonth() + 1}-${n.getDate()}`;
+  };
+  const [currentDayKey, setCurrentDayKey] = useState<string>(() => getTodayKey());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const nextKey = getTodayKey();
+      setCurrentDayKey((prev) => (prev === nextKey ? prev : nextKey));
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Fabrika üretim/veri referans tarihi
-  const effectiveDate = useMemo(() => getEffectiveProductionDate(arizalar), [arizalar]);
+  const effectiveDate = useMemo(() => getEffectiveProductionDate(arizalar, new Date()), [arizalar, currentDayKey]);
 
   // Kullanıcı Kuralı: "durum kaplı ise ekranda gösterme zaten arıza kapatılmış"
   // Kapatılan arızalar (Kapalı, Kapatıldı, Tamamlandı, Çözüldü) açık arıza ekranında kesinlikle yer almaz.
@@ -289,6 +304,7 @@ export default function App() {
     const active: Ariza[] = [];
     const devreden: Ariza[] = [];
     const closed: Ariza[] = [];
+    const nowDate = new Date();
 
     arizalar.forEach((a) => {
       // 1. Kapalı, Kapatıldı, Çözüldü veya Tamamlandı ise doğrudan kapatılanlar listesine alınır
@@ -312,7 +328,7 @@ export default function App() {
       }
 
       // 4. 24:00 sonrası ertesi güne girildiğinde dünden kalan henüz çözülmemiş açık arızalar
-      const isToday = isCreatedToday(a.createdAt, effectiveDate, new Date());
+      const isToday = isCreatedToday(a.createdAt, effectiveDate, nowDate);
       if (!isToday) {
         devreden.push(a);
         return;
@@ -358,7 +374,7 @@ export default function App() {
     });
 
     return { activeArizalar: active, devredenArizalar: devreden, closedArizalar: closed };
-  }, [arizalar, effectiveDate, sessionNewArrivalIds]);
+  }, [arizalar, effectiveDate, sessionNewArrivalIds, currentDayKey]);
 
   // Sarkan / Devreden arızaları iş türüne göre grupla (1. Mekanik, 2. Elektrik, 3. İSG, 4. Tekrar Eden, 5. Planlı Bakım, 6. Diğer)
   const devredenGroups = useMemo(() => {

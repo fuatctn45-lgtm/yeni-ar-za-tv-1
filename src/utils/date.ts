@@ -87,11 +87,11 @@ export function getEffectiveProductionDate(
     }
   }
 
-  // If database contains records with active production dates ahead of or differing from
-  // client TV clock (e.g. mock year 2026 vs real 2025, or timezone offset):
+  // Yalnızca TV cihazının sistem saati bozuk/senkronize değilse (örn. 1970/2020'de kalmış ve veritabanı 7+ gün ilerideyse)
+  // veritabanındaki son tarihi baz al. Geçmiş günlere ait eski kayıtlar ASLA bugünün tarihini geri çekmez.
   if (latestDbDate) {
-    const diffDays = Math.abs(clientNow.getTime() - latestDbDate.getTime()) / (1000 * 60 * 60 * 24);
-    if (diffDays > 1) {
+    const futureDiffDays = (latestDbDate.getTime() - clientNow.getTime()) / (1000 * 60 * 60 * 24);
+    if (futureDiffDays > 7) {
       return latestDbDate;
     }
   }
