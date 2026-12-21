@@ -3,14 +3,78 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <title>Fabrika Arıza Takip TV Paneli</title>
     <meta name="description" content="Android TV ve fabrika panoları için online gerçek zamanlı arıza ve bakım takip kontrol merkezi." />
     <meta property="og:title" content="Fabrika Arıza Takip TV Paneli" />
     <meta property="og:description" content="Android TV ve fabrika panoları için online gerçek zamanlı arıza ve bakım takip kontrol merkezi." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        var RELOAD_KEY = 'andon_boot_recover_ts';
+        function showBootError(msg) {
+          if (window.__APP_MOUNTED__) return;
+          var render = function () {
+            if (window.__APP_MOUNTED__) return;
+            var root = document.getElementById('root');
+            if (!root || root.childElementCount > 0) return;
+            root.innerHTML =
+              '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;background:#020617;color:#f1f5f9;">' +
+              '<div style="max-width:520px;width:100%;border:2px solid #ef4444;background:#0f172a;padding:20px;">' +
+              '<div style="font-weight:800;color:#f87171;margin-bottom:8px;text-transform:uppercase;font-size:14px;">Panel Başlatılırken Hata Oluştu</div>' +
+              '<div style="font-family:monospace;font-size:12px;color:#cbd5e1;word-break:break-word;margin-bottom:16px;">' +
+              String(msg || 'Bilinmeyen yükleme hatası').replace(/</g, '&lt;') +
+              '</div>' +
+              '<button onclick="location.href=location.pathname+\'?_v=\'+Date.now()" style="padding:8px 14px;background:#06b6d4;color:#000;border:0;font-weight:800;cursor:pointer;font-size:12px;text-transform:uppercase;">Yeniden Yükle</button>' +
+              '</div></div>';
+          };
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', render, { once: true });
+          } else {
+            render();
+          }
+        }
+        function trySingleCacheReload() {
+          try {
+            var last = Number(sessionStorage.getItem(RELOAD_KEY) || '0');
+            if (Date.now() - last > 15000) {
+              sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+              var cleanSearch = location.search.replace(/([?&])_v=\d+/g, '').replace(/^&/, '?');
+              location.replace(location.pathname + (cleanSearch ? cleanSearch + '&' : '?') + '_v=' + Date.now() + location.hash);
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (window.__APP_MOUNTED__) return;
+            var target = e && e.target;
+            if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+              if (!trySingleCacheReload()) {
+                showBootError('Dosya yüklenemedi: ' + (target.src || target.href || 'script'));
+              }
+              return;
+            }
+            if (e && e.message) {
+              showBootError(e.message);
+            }
+          },
+          true
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          if (window.__APP_MOUNTED__) return;
+          var reason = e && e.reason;
+          showBootError(reason && reason.message ? reason.message : String(reason || 'Başlatma hatası'));
+        });
+      })();
+    </script>
   </head>
-  <body>
+  <body style="background:#020617;color:#f1f5f9;margin:0;">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

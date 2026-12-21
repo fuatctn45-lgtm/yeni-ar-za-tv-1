@@ -77,9 +77,17 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 
   const newestMessageId = messages.length > 0 ? messages[0].id : '';
   useEffect(() => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') {
+      try {
+        el.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      } catch {
+        // Eski Android TV tarayıcıları için düz kaydırma yedeği
+      }
     }
+    el.scrollTop = 0;
   }, [messages.length, newestMessageId]);
 
   const panelStyle = {
