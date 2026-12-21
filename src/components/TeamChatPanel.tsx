@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { Ariza, ChatMessage } from '../types';
-import { formatTimeOnly } from '../utils/date';
+import { formatTimeOnly, parseFirestoreDate } from '../utils/date';
 import { formatShortName } from '../utils/technicians';
 import { isLightColor } from '../utils/theme';
 
@@ -12,13 +13,29 @@ interface TeamChatPanelProps {
   backgroundColor?: string;
 }
 
-function isAdminMessage(discipline?: string): boolean {
-  const norm = (discipline || '')
+function normalizeStr(val?: string | null): string {
+  return (val || '')
     .trim()
     .toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
-  return norm.includes('admin') || norm.includes('yonetici');
+}
+
+function isSystemMessage(msg: ChatMessage): boolean {
+  const uidNorm = normalizeStr(msg.senderUid);
+  const nameNorm = normalizeStr(msg.senderName);
+  return (
+    uidNorm.startsWith('system') ||
+    uidNorm.startsWith('sistem') ||
+    nameNorm === 'sistem' ||
+    nameNorm === 'system'
+  );
+}
+
+function isAdminMessage(msg: ChatMessage): boolean {
+  const discNorm = normalizeStr(msg.senderDiscipline);
+  return discNorm.includes('admin') || discNorm.includes('yonetici');
 }
 
 function formatChatSenderName(rawName?: string): string {
@@ -37,6 +54,15 @@ function formatChatSenderName(rawName?: string): string {
     surname.charAt(0).toLocaleUpperCase('tr-TR') +
     surname.slice(1).toLocaleLowerCase('tr-TR');
   return `${initial}${formattedSurname}`;
+}
+
+function formatChatDateTime(val: any): string {
+  const d = parseFirestoreDate(val);
+  if (!d) return formatTimeOnly(val);
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const time = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  return `${day}.${month} ${time}`;
 }
 
 export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
@@ -59,6 +85,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   const panelStyle = {
     '--msg-text-fs': `${fontSize}px`,
     '--msg-meta-fs': `${Math.max(4, Math.round(fontSize * 0.82))}px`,
+    '--msg-badge-fs': `${Math.max(4, Math.round(fontSize * 0.74))}px`,
     '--msg-machine-fs': `${Math.max(4, Math.round(fontSize * 0.84))}px`,
     '--msg-head-fs': `${Math.max(9, Math.min(22, Math.round(fontSize * 0.96)))}px`,
   } as React.CSSProperties;
@@ -71,7 +98,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
         lightBg ? 'border-black/25' : 'border-white/15'
       }`}
     >
-      {/* Ekip Sohbeti Başlık Şeridi (Referans tasarım stili) */}
+      {/* Ekip Sohbeti Başlık Şeridi */}
       <div
         className={`px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 border-b ${
           lightBg ? 'bg-black/10 border-black/20' : 'bg-[#0b0f14]/90 border-white/10'
@@ -93,7 +120,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
         </span>
       </div>
 
-      {/* Mesaj Alanı (Yuvarlatılmış koyu sohbet kutusu + Admin sağda cyan, Ekip solda koyu baloncuk) */}
+      {/* Mesaj Alanı (Admin & Sistem mesajları altın/amber sol çizgili vurgulu kart, diğer ekip mesajları koyu kart) */}
       <div className="flex-1 min-h-0 p-1.5 flex flex-col overflow-hidden">
         <div
           className={`flex-1 min-h-0 rounded-xl border overflow-y-auto px-2 py-2 flex flex-col gap-2 ${
@@ -110,14 +137,19 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             </div>
           ) : (
             messages.map((msg) => {
-              const isAdmin = isAdminMessage(msg.senderDiscipline);
+              const isSystem = isSystemMessage(msg);
+              const isAdmin = !isSystem && isAdminMessage(msg);
+              const isHighlighted = isSystem || isAdmin;
+
               const linkedAriza =
                 msg.faultId && onSelectAriza
                   ? allArizalar.find((a) => a.id === msg.faultId) || null
                   : null;
-              const timeStr = formatTimeOnly(msg.createdAt);
-              const senderLabel = formatChatSenderName(msg.senderName);
-              const disciplineLabel = msg.senderDiscipline || (isAdmin ? 'Admin' : 'Bakım');
+              const dateTimeStr = formatChatDateTime(msg.createdAt);
+              const senderLabel = isSystem ? 'SİSTEM' : formatChatSenderName(msg.senderName);
+              const disciplineLabel = isSystem
+                ? 'SİSTEM'
+                : msg.senderDiscipline || (isAdmin ? 'Admin' : 'Bakım');
 
               return (
                 <div
@@ -132,25 +164,41 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       ? `${msg.senderName} (${disciplineLabel}) • Arıza detayı için tıklayın`
                       : `${msg.senderName} (${disciplineLabel})`
                   }
-                  className={`max-w-[94%] rounded-xl border px-2.5 py-2 flex flex-col gap-1 transition-colors ${
+                  className={`w-full rounded-xl border px-2.5 py-2 flex flex-col gap-1 transition-colors ${
                     linkedAriza ? 'cursor-pointer hover:brightness-110' : ''
                   } ${
-                    isAdmin
-                      ? 'self-end bg-[#0b252c]/95 border-cyan-500/45 shadow-[0_2px_10px_rgba(6,182,212,0.12)]'
-                      : 'self-start bg-[#161b22]/95 border-white/15 shadow-xs'
+                    isHighlighted
+                      ? 'bg-[#211805]/95 border-amber-500/45 border-l-4 border-l-[#facc15] shadow-[0_0_12px_rgba(250,204,21,0.10)]'
+                      : 'bg-[#161b22]/95 border-white/15 shadow-xs'
                   }`}
                 >
-                  {/* Gönderen · Disiplin + Saat */}
-                  <div className="flex items-center justify-between gap-2.5 leading-tight">
+                  {/* Üst Bilgi Satırı: Gönderen + Rozet + Tarih/Saat */}
+                  <div className="flex items-center justify-between gap-2 leading-tight">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`text-[length:var(--msg-meta-fs)] truncate ${
+                          isHighlighted
+                            ? 'font-black text-[#fbbf24] uppercase tracking-wide'
+                            : 'font-bold text-slate-200'
+                        }`}
+                      >
+                        {isHighlighted ? senderLabel : `${senderLabel} · ${disciplineLabel}`}
+                      </span>
+
+                      {isHighlighted && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/50 text-[#fbbf24] text-[length:var(--msg-badge-fs)] font-black uppercase leading-none shrink-0">
+                          <ShieldCheck className="w-[1em] h-[1em] shrink-0" />
+                          <span>{isSystem ? 'SİSTEM' : 'ADMİN'}</span>
+                        </span>
+                      )}
+                    </div>
+
                     <span
-                      className={`text-[length:var(--msg-meta-fs)] font-bold truncate ${
-                        isAdmin ? 'text-cyan-400' : 'text-slate-200'
+                      className={`text-[length:var(--msg-meta-fs)] font-mono shrink-0 ${
+                        isHighlighted ? 'text-amber-300/75' : 'text-slate-400'
                       }`}
                     >
-                      {senderLabel} · {disciplineLabel}
-                    </span>
-                    <span className="text-[length:var(--msg-meta-fs)] font-mono text-slate-400 shrink-0">
-                      {timeStr}
+                      {dateTimeStr}
                     </span>
                   </div>
 
@@ -162,7 +210,11 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   )}
 
                   {/* Mesaj İçeriği */}
-                  <div className="text-[length:var(--msg-text-fs)] font-medium text-white leading-snug break-words whitespace-pre-wrap">
+                  <div
+                    className={`text-[length:var(--msg-text-fs)] text-white leading-snug break-words whitespace-pre-wrap ${
+                      isHighlighted ? 'font-bold' : 'font-medium'
+                    }`}
+                  >
                     {msg.text}
                   </div>
                 </div>
