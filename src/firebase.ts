@@ -527,8 +527,7 @@ export function subscribeToMesajlar(
               items.push(msg);
             }
           });
-          // Kronolojik sıraya çevir (en eski üstte, en yeni altta)
-          items.reverse();
+          // En yeni mesaj üstte, eski mesajlar altta olacak şekilde (desc sırası korunur)
           onData(items);
         },
         (error) => {
@@ -582,7 +581,6 @@ export async function fetchMesajlarDirect(maxMessages: number = 25): Promise<Cha
         items.push(msg);
       }
     });
-    items.reverse();
     return items;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, 'mesajlar');

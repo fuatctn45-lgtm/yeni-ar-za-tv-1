@@ -72,15 +72,15 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   fontSize = 12,
   backgroundColor = '#020617',
 }) => {
-  const scrollEndRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lightBg = isLightColor(backgroundColor);
 
-  const lastMessageId = messages.length > 0 ? messages[messages.length - 1].id : '';
+  const newestMessageId = messages.length > 0 ? messages[0].id : '';
   useEffect(() => {
-    if (scrollEndRef.current) {
-      scrollEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [messages.length, lastMessageId]);
+  }, [messages.length, newestMessageId]);
 
   const panelStyle = {
     '--msg-text-fs': `${fontSize}px`,
@@ -123,6 +123,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
       {/* Mesaj Alanı (Admin & Sistem mesajları altın/amber sol çizgili vurgulu kart, diğer ekip mesajları koyu kart) */}
       <div className="flex-1 min-h-0 p-1.5 flex flex-col overflow-hidden">
         <div
+          ref={scrollContainerRef}
           className={`flex-1 min-h-0 rounded-xl border overflow-y-auto px-2 py-2 flex flex-col gap-2 ${
             lightBg
               ? 'bg-slate-950/90 border-black/30'
@@ -221,7 +222,6 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               );
             })
           )}
-          <div ref={scrollEndRef} />
         </div>
       </div>
     </section>
