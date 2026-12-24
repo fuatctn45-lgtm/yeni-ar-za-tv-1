@@ -16,8 +16,11 @@ import {
   Columns2,
   Rows2,
   Monitor,
+  Clock,
+  LayoutList,
+  LayoutGrid,
 } from 'lucide-react';
-import { ScreenMode, SecondScreenLayout } from '../types';
+import { OperatorCardStyle, ScreenMode, SecondScreenLayout } from '../types';
 import {
   BACKGROUND_COLOR_OPTIONS,
   DEFAULT_BG_COLOR,
@@ -31,6 +34,8 @@ export interface FontSettings {
   screenScale: number; // 35 - 150 (%) — Android TV genel ekran ölçeği
   operatorFontSize: number; // 4 - 60 (px)
   operatorFontWeight: OperatorFontWeight; // 'bold' (Kalın) | 'thin' (İnce)
+  operatorDurationFontSize: number; // 14 - 72 (px) — Süre yazı boyutu (20 dk)
+  operatorCardStyle: OperatorCardStyle; // 'row' (Geniş Satır) | 'grid' (2 Sütun Kart)
   arizaRowFontSize: number; // 4 - 60 (px)
   messageFontSize: number; // 4 - 60 (px) — Ekip Sohbeti mesaj yazı boyutu
   backgroundColor: string; // Genel ekran arka plan rengi (#HEX)
@@ -46,6 +51,8 @@ export interface FontSettings {
 
 export const MIN_FONT_SIZE = 4;
 export const MAX_FONT_SIZE = 60;
+export const MIN_DURATION_FONT_SIZE = 14;
+export const MAX_DURATION_FONT_SIZE = 72;
 export const MIN_SCREEN_SCALE = 35;
 export const MAX_SCREEN_SCALE = 150;
 
@@ -77,8 +84,10 @@ export function getDefaultFontSettings(mode: ScreenMode = 'tumu'): FontSettings 
   const isSecondScreen = mode === 'ekip';
   return {
     screenScale: isTv ? (isSecondScreen ? 65 : 55) : 100,
-    operatorFontSize: isSecondScreen ? 15 : 12,
+    operatorFontSize: isSecondScreen ? 18 : 12,
     operatorFontWeight: 'bold',
+    operatorDurationFontSize: isSecondScreen ? 40 : 18,
+    operatorCardStyle: 'row',
     arizaRowFontSize: 13,
     messageFontSize: isSecondScreen ? 15 : 12,
     backgroundColor: DEFAULT_BG_COLOR,
@@ -97,6 +106,8 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   screenScale: 100,
   operatorFontSize: 12,
   operatorFontWeight: 'bold',
+  operatorDurationFontSize: 18,
+  operatorCardStyle: 'row',
   arizaRowFontSize: 13,
   messageFontSize: 12,
   backgroundColor: DEFAULT_BG_COLOR,
@@ -121,6 +132,11 @@ export function getStorageKeyForMode(mode: ScreenMode = 'tumu'): string {
 export function clampFontSize(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(value)));
+}
+
+export function clampDurationFontSize(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(MAX_DURATION_FONT_SIZE, Math.max(MIN_DURATION_FONT_SIZE, Math.round(value)));
 }
 
 export function clampScreenScale(value: number, fallback: number): number {
@@ -187,6 +203,14 @@ export function loadFontSettings(mode: ScreenMode = 'tumu'): FontSettings {
       ),
       operatorFontWeight:
         parsed?.operatorFontWeight === 'thin' ? 'thin' : defaults.operatorFontWeight,
+      operatorDurationFontSize:
+        parsed?.operatorDurationFontSize !== undefined
+          ? clampDurationFontSize(
+              Number(parsed.operatorDurationFontSize),
+              defaults.operatorDurationFontSize
+            )
+          : defaults.operatorDurationFontSize,
+      operatorCardStyle: parsed?.operatorCardStyle === 'grid' ? 'grid' : 'row',
       arizaRowFontSize: clampFontSize(
         Number(parsed?.arizaRowFontSize),
         defaults.arizaRowFontSize
@@ -332,6 +356,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
 }) => {
   const [scaleDraft, setScaleDraft] = useState<string>(String(settings.screenScale));
   const [opDraft, setOpDraft] = useState<string>(String(settings.operatorFontSize));
+  const [durDraft, setDurDraft] = useState<string>(String(settings.operatorDurationFontSize));
   const [arizaDraft, setArizaDraft] = useState<string>(String(settings.arizaRowFontSize));
   const [msgDraft, setMsgDraft] = useState<string>(String(settings.messageFontSize));
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState<boolean>(false);
@@ -348,6 +373,10 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   useEffect(() => {
     setOpDraft(String(settings.operatorFontSize));
   }, [settings.operatorFontSize]);
+
+  useEffect(() => {
+    setDurDraft(String(settings.operatorDurationFontSize));
+  }, [settings.operatorDurationFontSize]);
 
   useEffect(() => {
     setArizaDraft(String(settings.arizaRowFontSize));
@@ -378,6 +407,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     onChange({
       ...settings,
       operatorFontSize: clampFontSize(val, settings.operatorFontSize),
+    });
+  };
+
+  const updateDurationSize = (val: number) => {
+    onChange({
+      ...settings,
+      operatorDurationFontSize: clampDurationFontSize(val, settings.operatorDurationFontSize),
     });
   };
 
@@ -427,6 +463,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     const next = clampFontSize(parsed, settings.operatorFontSize);
     updateOperatorSize(next);
     setOpDraft(String(next));
+  };
+
+  const commitDurDraft = () => {
+    const parsed = parseInt(durDraft, 10);
+    const next = clampDurationFontSize(parsed, settings.operatorDurationFontSize);
+    updateDurationSize(next);
+    setDurDraft(String(next));
   };
 
   const commitArizaDraft = () => {
@@ -736,6 +779,114 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                 >
                   İnce
                 </button>
+              </div>
+            </div>
+
+            {/* Bakım Opları Kart Düzeni (Geniş Satır / 2 Sütun Kart) */}
+            <div className="pt-2 border-t border-slate-800/90 space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Bakım Opları Kart Düzeni
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, operatorCardStyle: 'row' })}
+                  className={`h-8 px-2 border flex items-center justify-center gap-1.5 text-[10.5px] font-black uppercase tracking-wide cursor-pointer transition-colors whitespace-nowrap ${
+                    settings.operatorCardStyle === 'row'
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  <LayoutList className="w-3.5 h-3.5 shrink-0" />
+                  <span>Geniş Satır</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, operatorCardStyle: 'grid' })}
+                  className={`h-8 px-2 border flex items-center justify-center gap-1.5 text-[10.5px] font-black uppercase tracking-wide cursor-pointer transition-colors whitespace-nowrap ${
+                    settings.operatorCardStyle === 'grid'
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>2 Sütun Kart</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Süre Yazı Boyutu (20 dk) — 14px - 72px */}
+            <div className="pt-2 border-t border-slate-800/90 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="operator-duration-font-range"
+                  className="flex items-center gap-1.5 text-[11px] font-black uppercase text-emerald-300 tracking-wide"
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Süre Yazı Boyutu (20 dk)</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateDurationSize(settings.operatorDurationFontSize - 2)}
+                    disabled={settings.operatorDurationFontSize <= MIN_DURATION_FONT_SIZE}
+                    className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                    title="Süreyi Küçült (-2px)"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={MIN_DURATION_FONT_SIZE}
+                    max={MAX_DURATION_FONT_SIZE}
+                    value={durDraft}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setDurDraft(raw);
+                      const n = parseInt(raw, 10);
+                      if (
+                        !Number.isNaN(n) &&
+                        n >= MIN_DURATION_FONT_SIZE &&
+                        n <= MAX_DURATION_FONT_SIZE
+                      ) {
+                        updateDurationSize(n);
+                      }
+                    }}
+                    onBlur={commitDurDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitDurDraft();
+                    }}
+                    className="w-14 h-7 bg-slate-950 border border-emerald-500/60 text-center font-mono text-xs font-black text-emerald-300 focus:outline-none focus:border-emerald-400"
+                    aria-label="Süre Yazı Boyutu (px)"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateDurationSize(settings.operatorDurationFontSize + 2)}
+                    disabled={settings.operatorDurationFontSize >= MAX_DURATION_FONT_SIZE}
+                    className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                    title="Süreyi Büyüt (+2px)"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+                </div>
+              </div>
+
+              <input
+                id="operator-duration-font-range"
+                type="range"
+                min={MIN_DURATION_FONT_SIZE}
+                max={MAX_DURATION_FONT_SIZE}
+                step={1}
+                value={settings.operatorDurationFontSize}
+                onChange={(e) => updateDurationSize(Number(e.target.value))}
+                className="w-full accent-emerald-400 cursor-pointer h-2 bg-slate-800"
+              />
+
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                <span>{MIN_DURATION_FONT_SIZE} px</span>
+                <span>40 px (2. Ekran)</span>
+                <span>{MAX_DURATION_FONT_SIZE} px</span>
               </div>
             </div>
           </div>

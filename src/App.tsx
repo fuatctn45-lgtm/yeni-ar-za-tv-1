@@ -848,6 +848,8 @@ export default function App() {
                 onSelectAriza={(a) => setSelectedAriza(a)}
                 fontSize={fontSettings.operatorFontSize}
                 fontWeight={fontSettings.operatorFontWeight}
+                durationFontSize={fontSettings.operatorDurationFontSize}
+                cardStyle={fontSettings.operatorCardStyle}
                 messageFontSize={fontSettings.messageFontSize}
                 backgroundColor={fontSettings.backgroundColor}
                 panelBgColor={fontSettings.operatorsBgColor}
@@ -887,6 +889,8 @@ export default function App() {
                 onSelectAriza={(a) => setSelectedAriza(a)}
                 fontSize={fontSettings.operatorFontSize}
                 fontWeight={fontSettings.operatorFontWeight}
+                durationFontSize={fontSettings.operatorDurationFontSize}
+                cardStyle={fontSettings.operatorCardStyle}
                 messageFontSize={fontSettings.messageFontSize}
                 backgroundColor={fontSettings.backgroundColor}
                 panelBgColor={fontSettings.operatorsBgColor}
