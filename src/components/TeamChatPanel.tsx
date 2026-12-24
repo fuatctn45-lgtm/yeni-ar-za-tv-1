@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ShieldCheck, Radio } from 'lucide-react';
 import { Ariza, ChatMessage } from '../types';
 import { formatTimeOnly, parseFirestoreDate } from '../utils/date';
@@ -76,6 +76,21 @@ function formatChatDateTime(val: any): string {
   return `${day}.${month} ${time}`;
 }
 
+function getMessageSortMs(val: any): number {
+  if (!val) return Date.now();
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') {
+    const ns = typeof val.nanoseconds === 'number' ? Math.floor(val.nanoseconds / 1e6) : 0;
+    return val.seconds * 1000 + ns;
+  }
+  if (typeof val?._seconds === 'number') {
+    const ns = typeof val._nanoseconds === 'number' ? Math.floor(val._nanoseconds / 1e6) : 0;
+    return val._seconds * 1000 + ns;
+  }
+  const d = parseFirestoreDate(val);
+  return d && !Number.isNaN(d.getTime()) ? d.getTime() : 0;
+}
+
 export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   messages,
   allArizalar = [],
@@ -94,7 +109,14 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   const lightCard = isLightColor(effectiveCardBg);
   const effectiveTextColor = textColor || (lightCard ? '#0F172A' : '#FFFFFF');
 
-  const newestMessageId = messages.length > 0 ? messages[0].id : '';
+  // En yeni mesaj her zaman en üstte, eski mesajlar aşağıya doğru sıralanır
+  const sortedMessages = useMemo(() => {
+    return [...messages].sort(
+      (a, b) => getMessageSortMs(b.createdAt) - getMessageSortMs(a.createdAt)
+    );
+  }, [messages]);
+
+  const newestMessageId = sortedMessages.length > 0 ? sortedMessages[0].id : '';
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -107,7 +129,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
       }
     }
     el.scrollTop = 0;
-  }, [messages.length, newestMessageId]);
+  }, [sortedMessages.length, newestMessageId]);
 
   const panelStyle = {
     '--msg-text-fs': `${fontSize}px`,
@@ -165,7 +187,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               : 'border-white/15'
           } ${!panelBgColor ? (lightBg ? 'bg-slate-950/90' : 'bg-[#0d1117]/90') : ''}`}
         >
-          {messages.length === 0 ? (
+          {sortedMessages.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-center px-2">
               <span
                 style={{ color: lightBg ? '#334155' : '#94A3B8' }}
@@ -175,7 +197,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
               </span>
             </div>
           ) : (
-            messages.map((msg) => {
+            sortedMessages.map((msg) => {
               const isSystem = isSystemMessage(msg);
               const isAdmin = !isSystem && isAdminMessage(msg);
               const isField = !isSystem && !isAdmin && isFieldMessage(msg);
