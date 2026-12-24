@@ -13,7 +13,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Columns2,
+  Rows2,
+  Monitor,
 } from 'lucide-react';
+import { ScreenMode, SecondScreenLayout } from '../types';
 import {
   BACKGROUND_COLOR_OPTIONS,
   DEFAULT_BG_COLOR,
@@ -29,13 +33,29 @@ export interface FontSettings {
   operatorFontWeight: OperatorFontWeight; // 'bold' (Kalın) | 'thin' (İnce)
   arizaRowFontSize: number; // 4 - 60 (px)
   messageFontSize: number; // 4 - 60 (px) — Ekip Sohbeti mesaj yazı boyutu
-  backgroundColor: string; // Ekran arka plan rengi (#HEX)
+  backgroundColor: string; // Genel ekran arka plan rengi (#HEX)
+  headerBgColor: string; // Üst menü arka plan rengi
+  headerTextColor: string; // Üst menü yazı rengi
+  operatorsBgColor: string; // Bakım Opları panel arka plan rengi
+  operatorsTextColor: string; // Bakım Opları panel yazı rengi
+  chatBgColor: string; // Ekip Sohbeti panel arka plan rengi
+  chatCardBgColor: string; // Sohbet mesaj kutusu arka plan rengi
+  chatTextColor: string; // Sohbet mesaj yazı rengi
+  secondScreenLayout: SecondScreenLayout; // 2. monitör yerleşimi: Otomatik / Yan Yana / Üst-Alt
 }
 
 export const MIN_FONT_SIZE = 4;
 export const MAX_FONT_SIZE = 60;
 export const MIN_SCREEN_SCALE = 35;
 export const MAX_SCREEN_SCALE = 150;
+
+export const DEFAULT_HEADER_BG = '#020617';
+export const DEFAULT_HEADER_TEXT = '#F8FAFC';
+export const DEFAULT_OPERATORS_BG = '#020617';
+export const DEFAULT_OPERATORS_TEXT = '#F1F5F9';
+export const DEFAULT_CHAT_BG = '#0B0F14';
+export const DEFAULT_CHAT_CARD_BG = '#161B22';
+export const DEFAULT_CHAT_TEXT = '#FFFFFF';
 
 export function isAndroidTvDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
@@ -52,15 +72,24 @@ export function isAndroidTvDevice(): boolean {
   return tvUaMatch || isAndroidLandscapeLowCssWidth;
 }
 
-export function getDefaultFontSettings(): FontSettings {
+export function getDefaultFontSettings(mode: ScreenMode = 'tumu'): FontSettings {
   const isTv = isAndroidTvDevice();
+  const isSecondScreen = mode === 'ekip';
   return {
-    screenScale: isTv ? 55 : 100,
-    operatorFontSize: 12,
+    screenScale: isTv ? (isSecondScreen ? 65 : 55) : 100,
+    operatorFontSize: isSecondScreen ? 15 : 12,
     operatorFontWeight: 'bold',
     arizaRowFontSize: 13,
-    messageFontSize: 12,
+    messageFontSize: isSecondScreen ? 15 : 12,
     backgroundColor: DEFAULT_BG_COLOR,
+    headerBgColor: DEFAULT_HEADER_BG,
+    headerTextColor: DEFAULT_HEADER_TEXT,
+    operatorsBgColor: DEFAULT_OPERATORS_BG,
+    operatorsTextColor: DEFAULT_OPERATORS_TEXT,
+    chatBgColor: DEFAULT_CHAT_BG,
+    chatCardBgColor: DEFAULT_CHAT_CARD_BG,
+    chatTextColor: DEFAULT_CHAT_TEXT,
+    secondScreenLayout: 'auto',
   };
 }
 
@@ -71,10 +100,23 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   arizaRowFontSize: 13,
   messageFontSize: 12,
   backgroundColor: DEFAULT_BG_COLOR,
+  headerBgColor: DEFAULT_HEADER_BG,
+  headerTextColor: DEFAULT_HEADER_TEXT,
+  operatorsBgColor: DEFAULT_OPERATORS_BG,
+  operatorsTextColor: DEFAULT_OPERATORS_TEXT,
+  chatBgColor: DEFAULT_CHAT_BG,
+  chatCardBgColor: DEFAULT_CHAT_CARD_BG,
+  chatTextColor: DEFAULT_CHAT_TEXT,
+  secondScreenLayout: 'auto',
 };
 
-const STORAGE_KEY = 'andon_tv_font_settings_v2';
+const STORAGE_KEY_PRIMARY = 'andon_tv_font_settings_v2';
+const STORAGE_KEY_EKIP = 'andon_tv_font_settings_v2_ekip';
 const LEGACY_STORAGE_KEY = 'andon_tv_font_settings_v1';
+
+export function getStorageKeyForMode(mode: ScreenMode = 'tumu'): string {
+  return mode === 'ekip' ? STORAGE_KEY_EKIP : STORAGE_KEY_PRIMARY;
+}
 
 export function clampFontSize(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
@@ -92,12 +134,48 @@ function sanitizeHexColor(value: unknown, fallback: string): string {
   return /^#[0-9A-F]{6}$/.test(trimmed) ? trimmed : fallback;
 }
 
-export function loadFontSettings(): FontSettings {
-  const defaults = getDefaultFontSettings();
+function sanitizeLayout(value: unknown): SecondScreenLayout {
+  if (value === 'horizontal' || value === 'vertical' || value === 'auto') {
+    return value;
+  }
+  return 'auto';
+}
+
+export function loadFontSettings(mode: ScreenMode = 'tumu'): FontSettings {
+  const defaults = getDefaultFontSettings(mode);
+  const storageKey = getStorageKeyForMode(mode);
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(storageKey) ||
+      (mode !== 'ekip' ? localStorage.getItem(LEGACY_STORAGE_KEY) : null);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw);
+
+    const backgroundColor = sanitizeHexColor(parsed?.backgroundColor, defaults.backgroundColor);
+    const hasCustomLegacyBg = backgroundColor !== DEFAULT_BG_COLOR;
+    const autoTextForBg = isLightColor(backgroundColor) ? '#0F172A' : '#F8FAFC';
+
+    const headerBgColor = sanitizeHexColor(
+      parsed?.headerBgColor,
+      hasCustomLegacyBg ? backgroundColor : defaults.headerBgColor
+    );
+    const headerTextColor = sanitizeHexColor(
+      parsed?.headerTextColor,
+      hasCustomLegacyBg ? autoTextForBg : defaults.headerTextColor
+    );
+    const operatorsBgColor = sanitizeHexColor(
+      parsed?.operatorsBgColor,
+      hasCustomLegacyBg ? backgroundColor : defaults.operatorsBgColor
+    );
+    const operatorsTextColor = sanitizeHexColor(
+      parsed?.operatorsTextColor,
+      hasCustomLegacyBg ? autoTextForBg : defaults.operatorsTextColor
+    );
+    const chatBgColor = sanitizeHexColor(
+      parsed?.chatBgColor,
+      hasCustomLegacyBg ? backgroundColor : defaults.chatBgColor
+    );
+
     return {
       screenScale:
         parsed?.screenScale !== undefined
@@ -117,16 +195,24 @@ export function loadFontSettings(): FontSettings {
         Number(parsed?.messageFontSize),
         defaults.messageFontSize
       ),
-      backgroundColor: sanitizeHexColor(parsed?.backgroundColor, defaults.backgroundColor),
+      backgroundColor,
+      headerBgColor,
+      headerTextColor,
+      operatorsBgColor,
+      operatorsTextColor,
+      chatBgColor,
+      chatCardBgColor: sanitizeHexColor(parsed?.chatCardBgColor, defaults.chatCardBgColor),
+      chatTextColor: sanitizeHexColor(parsed?.chatTextColor, defaults.chatTextColor),
+      secondScreenLayout: sanitizeLayout(parsed?.secondScreenLayout),
     };
   } catch {
     return defaults;
   }
 }
 
-export function saveFontSettings(settings: FontSettings): void {
+export function saveFontSettings(settings: FontSettings, mode: ScreenMode = 'tumu'): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    localStorage.setItem(getStorageKeyForMode(mode), JSON.stringify(settings));
   } catch {
     // localStorage erişilemiyorsa sessizce geç
   }
@@ -134,6 +220,7 @@ export function saveFontSettings(settings: FontSettings): void {
 
 interface FontSettingsMenuProps {
   settings: FontSettings;
+  screenMode?: ScreenMode;
   onChange: (next: FontSettings) => void;
   onReset: () => void;
   onClose: () => void;
@@ -145,15 +232,100 @@ const PRESETS: {
   screenScale: number;
   operatorFontSize: number;
   arizaRowFontSize: number;
+  messageFontSize: number;
 }[] = [
-  { label: 'TV Mini', sub: '%45', screenScale: 45, operatorFontSize: 11, arizaRowFontSize: 12 },
-  { label: 'Android TV', sub: '%55', screenScale: 55, operatorFontSize: 12, arizaRowFontSize: 13 },
-  { label: 'TV Orta', sub: '%70', screenScale: 70, operatorFontSize: 12, arizaRowFontSize: 13 },
-  { label: 'PC Normal', sub: '%100', screenScale: 100, operatorFontSize: 12, arizaRowFontSize: 13 },
+  { label: 'TV Mini', sub: '%45', screenScale: 45, operatorFontSize: 11, arizaRowFontSize: 12, messageFontSize: 11 },
+  { label: 'Android TV', sub: '%55', screenScale: 55, operatorFontSize: 12, arizaRowFontSize: 13, messageFontSize: 12 },
+  { label: 'TV Orta', sub: '%70', screenScale: 70, operatorFontSize: 14, arizaRowFontSize: 13, messageFontSize: 14 },
+  { label: 'PC Normal', sub: '%100', screenScale: 100, operatorFontSize: 14, arizaRowFontSize: 13, messageFontSize: 14 },
 ];
+
+const QUICK_BG_SWATCHES = [
+  '#020617',
+  '#000000',
+  '#0F172A',
+  '#111827',
+  '#0B0F14',
+  '#161B22',
+  '#0C1A2B',
+  '#1E293B',
+  '#FFFFFF',
+  '#F1F5F9',
+];
+
+const QUICK_TEXT_SWATCHES = [
+  '#FFFFFF',
+  '#F8FAFC',
+  '#E2E8F0',
+  '#22D3EE',
+  '#FACC15',
+  '#4ADE80',
+  '#FB923C',
+  '#0F172A',
+  '#000000',
+];
+
+interface ColorPickerRowProps {
+  label: string;
+  value: string;
+  swatches: string[];
+  onChange: (hex: string) => void;
+}
+
+const ColorPickerRow: React.FC<ColorPickerRowProps> = ({
+  label,
+  value,
+  swatches,
+  onChange,
+}) => {
+  const normalized = value.toUpperCase();
+  return (
+    <div className="bg-slate-950/90 border border-slate-800 px-2 py-1.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-bold text-slate-200 truncate">{label}</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[9.5px] font-mono text-slate-400">{normalized}</span>
+          <label
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 cursor-pointer"
+            title={`${label} için özel renk seç`}
+          >
+            <input
+              type="color"
+              value={normalized}
+              onChange={(e) => onChange(e.target.value.toUpperCase())}
+              className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+              aria-label={label}
+            />
+            <span className="text-[9px] font-bold uppercase text-slate-300">Seç</span>
+          </label>
+        </div>
+      </div>
+      <div className="flex items-center gap-1 flex-wrap">
+        {swatches.map((hex) => {
+          const active = normalized === hex.toUpperCase();
+          return (
+            <button
+              key={hex}
+              type="button"
+              onClick={() => onChange(hex.toUpperCase())}
+              style={{ backgroundColor: hex }}
+              title={hex}
+              className={`w-5 h-5 border cursor-pointer transition-transform ${
+                active
+                  ? 'border-cyan-400 ring-1 ring-cyan-300 scale-110'
+                  : 'border-white/30 hover:scale-105'
+              }`}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   settings,
+  screenMode = 'tumu',
   onChange,
   onReset,
   onClose,
@@ -163,9 +335,11 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   const [arizaDraft, setArizaDraft] = useState<string>(String(settings.arizaRowFontSize));
   const [msgDraft, setMsgDraft] = useState<string>(String(settings.messageFontSize));
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState<boolean>(false);
+  const [isColorsSectionOpen, setIsColorsSectionOpen] = useState<boolean>(screenMode === 'ekip');
 
   const lightBg = isLightColor(settings.backgroundColor);
   const selectedColorName = getBackgroundColorName(settings.backgroundColor);
+  const isSecondScreen = screenMode === 'ekip';
 
   useEffect(() => {
     setScaleDraft(String(settings.screenScale));
@@ -221,6 +395,26 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     });
   };
 
+  const applyGlobalBackground = (nextBg: string) => {
+    const upper = nextBg.toUpperCase();
+    const prevBg = settings.backgroundColor.toUpperCase();
+    const nextIsLight = isLightColor(upper);
+    const autoText = nextIsLight ? '#0F172A' : '#F8FAFC';
+
+    onChange({
+      ...settings,
+      backgroundColor: upper,
+      headerBgColor:
+        settings.headerBgColor.toUpperCase() === prevBg ? upper : settings.headerBgColor,
+      headerTextColor:
+        settings.headerBgColor.toUpperCase() === prevBg ? autoText : settings.headerTextColor,
+      operatorsBgColor:
+        settings.operatorsBgColor.toUpperCase() === prevBg ? upper : settings.operatorsBgColor,
+      operatorsTextColor:
+        settings.operatorsBgColor.toUpperCase() === prevBg ? autoText : settings.operatorsTextColor,
+    });
+  };
+
   const commitScaleDraft = () => {
     const parsed = parseInt(scaleDraft, 10);
     const next = clampScreenScale(parsed, settings.screenScale);
@@ -252,9 +446,9 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   return (
     <div
       role="dialog"
-      aria-label="Android TV ve Yazı Boyutu Ayarları"
+      aria-label="Android TV, Renk ve Yazı Boyutu Ayarları"
       style={{ backgroundColor: settings.backgroundColor }}
-      className={`fixed top-3 right-3 z-50 w-[310px] sm:w-[375px] max-h-[92vh] overflow-y-auto border-2 shadow-2xl select-none transition-colors duration-200 ${
+      className={`fixed top-3 right-3 z-50 w-[320px] sm:w-[395px] max-h-[92vh] overflow-y-auto border-2 shadow-2xl select-none transition-colors duration-200 ${
         lightBg
           ? 'border-black/60 text-black'
           : 'border-cyan-500/85 text-slate-100'
@@ -267,20 +461,27 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
           lightBg ? 'border-black/20' : 'border-white/15'
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <Type className={`w-4 h-4 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
-          <span
-            className={`text-xs font-black uppercase tracking-wider ${
-              lightBg ? 'text-black' : 'text-white'
-            }`}
-          >
-            TV ÖLÇEK & YAZI AYARLARI
-          </span>
+          <div className="min-w-0">
+            <div
+              className={`text-xs font-black uppercase tracking-wider truncate ${
+                lightBg ? 'text-black' : 'text-white'
+              }`}
+            >
+              {isSecondScreen ? '2. MONİTÖR RENK & YAZI AYARLARI' : 'TV ÖLÇEK, RENK & YAZI AYARLARI'}
+            </div>
+            <div className={`text-[9.5px] font-bold ${lightBg ? 'text-black/65' : 'text-cyan-300/80'}`}>
+              {isSecondScreen
+                ? 'Bu ayarlar yalnızca 2. monitöre (Ekip & Sohbet) kaydedilir'
+                : '1. Monitör / Birleşik Ekran ayarları'}
+            </div>
+          </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className={`p-1 border transition-colors cursor-pointer ${
+          className={`p-1 border transition-colors cursor-pointer shrink-0 ${
             lightBg
               ? 'bg-black/10 hover:bg-black/20 text-black border-black/25'
               : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
@@ -293,6 +494,40 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
 
       {/* İçerik */}
       <div className="p-3 space-y-3">
+        {/* 2. Monitör Yerleşim Modu (Otomatik / Yan Yana / Üst-Alt) */}
+        <div className="bg-slate-900/90 border border-cyan-500/40 p-2.5 space-y-2 text-slate-100">
+          <div className="flex items-center gap-1.5 text-xs font-black uppercase text-cyan-300 tracking-wide">
+            <Monitor className="w-3.5 h-3.5 shrink-0" />
+            <span>2. Monitör Yerleşimi</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'auto', label: 'Otomatik', icon: Monitor },
+                { id: 'horizontal', label: 'Yan Yana', icon: Columns2 },
+                { id: 'vertical', label: 'Üst-Alt', icon: Rows2 },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => {
+              const active = settings.secondScreenLayout === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChange({ ...settings, secondScreenLayout: id })}
+                  className={`px-2 py-1.5 border flex items-center justify-center gap-1 text-[10.5px] font-black uppercase cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-cyan-500/25 border-cyan-400 text-cyan-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="w-3 h-3 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Hızlı Android TV / PC Ön Ayarları */}
         <div className="space-y-1.5">
           <div
@@ -315,6 +550,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                       screenScale: preset.screenScale,
                       operatorFontSize: preset.operatorFontSize,
                       arizaRowFontSize: preset.arizaRowFontSize,
+                      messageFontSize: preset.messageFontSize,
                     })
                   }
                   className={`px-1 py-1.5 text-center border transition-colors cursor-pointer ${
@@ -332,7 +568,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
         </div>
 
         {/* 1. Genel Ekran Ölçeği (Android TV Zoom) */}
-        <div className="bg-slate-900/90 border border-emerald-500/40 p-2.5 space-y-2">
+        <div className="bg-slate-900/90 border border-emerald-500/40 p-2.5 space-y-2 text-slate-100">
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="screen-scale-range"
@@ -403,317 +639,317 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
         </div>
 
         {/* 2. Bakım Opları Yazı Boyutu */}
-        <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="operator-font-range"
-              className="flex items-center gap-1.5 text-xs font-black uppercase text-amber-300 tracking-wide"
-            >
-              <Users className="w-3.5 h-3.5 shrink-0" />
-              <span>Bakım Opları</span>
-            </label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => updateOperatorSize(settings.operatorFontSize - 1)}
-                disabled={settings.operatorFontSize <= MIN_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Küçült"
+        {screenMode !== 'arizalar' && (
+          <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2 text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="operator-font-range"
+                className="flex items-center gap-1.5 text-xs font-black uppercase text-amber-300 tracking-wide"
               >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <input
-                type="number"
-                min={MIN_FONT_SIZE}
-                max={MAX_FONT_SIZE}
-                value={opDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setOpDraft(raw);
-                  const n = parseInt(raw, 10);
-                  if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
-                    updateOperatorSize(n);
-                  }
-                }}
-                onBlur={commitOpDraft}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitOpDraft();
-                }}
-                className="w-14 h-7 bg-slate-950 border border-cyan-500/60 text-center font-mono text-xs font-black text-cyan-300 focus:outline-none focus:border-cyan-400"
-                aria-label="Bakım Opları Yazı Boyutu (px)"
-              />
-              <button
-                type="button"
-                onClick={() => updateOperatorSize(settings.operatorFontSize + 1)}
-                disabled={settings.operatorFontSize >= MAX_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Büyüt"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>Bakım Opları</span>
+              </label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateOperatorSize(settings.operatorFontSize - 1)}
+                  disabled={settings.operatorFontSize <= MIN_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Küçült"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min={MIN_FONT_SIZE}
+                  max={MAX_FONT_SIZE}
+                  value={opDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setOpDraft(raw);
+                    const n = parseInt(raw, 10);
+                    if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
+                      updateOperatorSize(n);
+                    }
+                  }}
+                  onBlur={commitOpDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitOpDraft();
+                  }}
+                  className="w-14 h-7 bg-slate-950 border border-cyan-500/60 text-center font-mono text-xs font-black text-cyan-300 focus:outline-none focus:border-cyan-400"
+                  aria-label="Bakım Opları Yazı Boyutu (px)"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateOperatorSize(settings.operatorFontSize + 1)}
+                  disabled={settings.operatorFontSize >= MAX_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Büyüt"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+              </div>
+            </div>
+
+            <input
+              id="operator-font-range"
+              type="range"
+              min={MIN_FONT_SIZE}
+              max={MAX_FONT_SIZE}
+              step={1}
+              value={settings.operatorFontSize}
+              onChange={(e) => updateOperatorSize(Number(e.target.value))}
+              className="w-full accent-amber-400 cursor-pointer h-2 bg-slate-800"
+            />
+
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+              <span>{MIN_FONT_SIZE} px</span>
+              <span>32 px</span>
+              <span>{MAX_FONT_SIZE} px</span>
+            </div>
+
+            <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Yazı Stili
+              </span>
+              <div className="grid grid-cols-2 gap-1.5 w-44">
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, operatorFontWeight: 'bold' })}
+                  className={`h-7 px-2 border text-xs font-black uppercase tracking-wide cursor-pointer transition-colors ${
+                    settings.operatorFontWeight === 'bold'
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  Kalın
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, operatorFontWeight: 'thin' })}
+                  className={`h-7 px-2 border text-xs font-light uppercase tracking-wide cursor-pointer transition-colors ${
+                    settings.operatorFontWeight === 'thin'
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  İnce
+                </button>
+              </div>
             </div>
           </div>
-
-          <input
-            id="operator-font-range"
-            type="range"
-            min={MIN_FONT_SIZE}
-            max={MAX_FONT_SIZE}
-            step={1}
-            value={settings.operatorFontSize}
-            onChange={(e) => updateOperatorSize(Number(e.target.value))}
-            className="w-full accent-amber-400 cursor-pointer h-2 bg-slate-800"
-          />
-
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-            <span>{MIN_FONT_SIZE} px</span>
-            <span>32 px</span>
-            <span>{MAX_FONT_SIZE} px</span>
-          </div>
-
-          <div className="pt-2 border-t border-slate-800/90 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-              Yazı Stili
-            </span>
-            <div className="grid grid-cols-2 gap-1.5 w-44">
-              <button
-                type="button"
-                onClick={() => onChange({ ...settings, operatorFontWeight: 'bold' })}
-                className={`h-7 px-2 border text-xs font-black uppercase tracking-wide cursor-pointer transition-colors ${
-                  settings.operatorFontWeight === 'bold'
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
-                }`}
-              >
-                Kalın
-              </button>
-              <button
-                type="button"
-                onClick={() => onChange({ ...settings, operatorFontWeight: 'thin' })}
-                className={`h-7 px-2 border text-xs font-light uppercase tracking-wide cursor-pointer transition-colors ${
-                  settings.operatorFontWeight === 'thin'
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                    : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
-                }`}
-              >
-                İnce
-              </button>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* 3. Arıza Satırları Yazı Boyutu */}
-        <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="ariza-font-range"
-              className="flex items-center gap-1.5 text-xs font-black uppercase text-cyan-300 tracking-wide"
-            >
-              <TableProperties className="w-3.5 h-3.5 shrink-0" />
-              <span>Arıza Satırları</span>
-            </label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => updateArizaSize(settings.arizaRowFontSize - 1)}
-                disabled={settings.arizaRowFontSize <= MIN_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Küçült"
+        {screenMode !== 'ekip' && (
+          <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2 text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="ariza-font-range"
+                className="flex items-center gap-1.5 text-xs font-black uppercase text-cyan-300 tracking-wide"
               >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <input
-                type="number"
-                min={MIN_FONT_SIZE}
-                max={MAX_FONT_SIZE}
-                value={arizaDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setArizaDraft(raw);
-                  const n = parseInt(raw, 10);
-                  if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
-                    updateArizaSize(n);
-                  }
-                }}
-                onBlur={commitArizaDraft}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitArizaDraft();
-                }}
-                className="w-14 h-7 bg-slate-950 border border-cyan-500/60 text-center font-mono text-xs font-black text-cyan-300 focus:outline-none focus:border-cyan-400"
-                aria-label="Arıza Satırları Yazı Boyutu (px)"
-              />
-              <button
-                type="button"
-                onClick={() => updateArizaSize(settings.arizaRowFontSize + 1)}
-                disabled={settings.arizaRowFontSize >= MAX_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Büyüt"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+                <TableProperties className="w-3.5 h-3.5 shrink-0" />
+                <span>Arıza Satırları</span>
+              </label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateArizaSize(settings.arizaRowFontSize - 1)}
+                  disabled={settings.arizaRowFontSize <= MIN_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Küçült"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min={MIN_FONT_SIZE}
+                  max={MAX_FONT_SIZE}
+                  value={arizaDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setArizaDraft(raw);
+                    const n = parseInt(raw, 10);
+                    if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
+                      updateArizaSize(n);
+                    }
+                  }}
+                  onBlur={commitArizaDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitArizaDraft();
+                  }}
+                  className="w-14 h-7 bg-slate-950 border border-cyan-500/60 text-center font-mono text-xs font-black text-cyan-300 focus:outline-none focus:border-cyan-400"
+                  aria-label="Arıza Satırları Yazı Boyutu (px)"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateArizaSize(settings.arizaRowFontSize + 1)}
+                  disabled={settings.arizaRowFontSize >= MAX_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Büyüt"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+              </div>
+            </div>
+
+            <input
+              id="ariza-font-range"
+              type="range"
+              min={MIN_FONT_SIZE}
+              max={MAX_FONT_SIZE}
+              step={1}
+              value={settings.arizaRowFontSize}
+              onChange={(e) => updateArizaSize(Number(e.target.value))}
+              className="w-full accent-cyan-400 cursor-pointer h-2 bg-slate-800"
+            />
+
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+              <span>{MIN_FONT_SIZE} px</span>
+              <span>32 px</span>
+              <span>{MAX_FONT_SIZE} px</span>
             </div>
           </div>
-
-          <input
-            id="ariza-font-range"
-            type="range"
-            min={MIN_FONT_SIZE}
-            max={MAX_FONT_SIZE}
-            step={1}
-            value={settings.arizaRowFontSize}
-            onChange={(e) => updateArizaSize(Number(e.target.value))}
-            className="w-full accent-cyan-400 cursor-pointer h-2 bg-slate-800"
-          />
-
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-            <span>{MIN_FONT_SIZE} px</span>
-            <span>32 px</span>
-            <span>{MAX_FONT_SIZE} px</span>
-          </div>
-        </div>
+        )}
 
         {/* 4. Ekip Sohbeti Mesaj Yazı Boyutu */}
-        <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="message-font-range"
-              className="flex items-center gap-1.5 text-xs font-black uppercase text-sky-300 tracking-wide"
-            >
-              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-              <span>Ekip Mesajları</span>
-            </label>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => updateMessageSize(settings.messageFontSize - 1)}
-                disabled={settings.messageFontSize <= MIN_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Küçült"
+        {screenMode !== 'arizalar' && (
+          <div className="bg-slate-900/80 border border-slate-800 p-2.5 space-y-2 text-slate-100">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="message-font-range"
+                className="flex items-center gap-1.5 text-xs font-black uppercase text-sky-300 tracking-wide"
               >
-                <Minus className="w-3.5 h-3.5" />
-              </button>
-              <input
-                type="number"
-                min={MIN_FONT_SIZE}
-                max={MAX_FONT_SIZE}
-                value={msgDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setMsgDraft(raw);
-                  const n = parseInt(raw, 10);
-                  if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
-                    updateMessageSize(n);
-                  }
-                }}
-                onBlur={commitMsgDraft}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitMsgDraft();
-                }}
-                className="w-14 h-7 bg-slate-950 border border-sky-500/60 text-center font-mono text-xs font-black text-sky-300 focus:outline-none focus:border-sky-400"
-                aria-label="Ekip Mesajları Yazı Boyutu (px)"
-              />
-              <button
-                type="button"
-                onClick={() => updateMessageSize(settings.messageFontSize + 1)}
-                disabled={settings.messageFontSize >= MAX_FONT_SIZE}
-                className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
-                title="Büyüt"
-              >
-                <Plus className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Ekip Mesajları</span>
+              </label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => updateMessageSize(settings.messageFontSize - 1)}
+                  disabled={settings.messageFontSize <= MIN_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Küçült"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  min={MIN_FONT_SIZE}
+                  max={MAX_FONT_SIZE}
+                  value={msgDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setMsgDraft(raw);
+                    const n = parseInt(raw, 10);
+                    if (!Number.isNaN(n) && n >= MIN_FONT_SIZE && n <= MAX_FONT_SIZE) {
+                      updateMessageSize(n);
+                    }
+                  }}
+                  onBlur={commitMsgDraft}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitMsgDraft();
+                  }}
+                  className="w-14 h-7 bg-slate-950 border border-sky-500/60 text-center font-mono text-xs font-black text-sky-300 focus:outline-none focus:border-sky-400"
+                  aria-label="Ekip Mesajları Yazı Boyutu (px)"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateMessageSize(settings.messageFontSize + 1)}
+                  disabled={settings.messageFontSize >= MAX_FONT_SIZE}
+                  className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                  title="Büyüt"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[10px] font-mono text-slate-400 ml-0.5">px</span>
+              </div>
+            </div>
+
+            <input
+              id="message-font-range"
+              type="range"
+              min={MIN_FONT_SIZE}
+              max={MAX_FONT_SIZE}
+              step={1}
+              value={settings.messageFontSize}
+              onChange={(e) => updateMessageSize(Number(e.target.value))}
+              className="w-full accent-sky-400 cursor-pointer h-2 bg-slate-800"
+            />
+
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+              <span>{MIN_FONT_SIZE} px</span>
+              <span>32 px</span>
+              <span>{MAX_FONT_SIZE} px</span>
             </div>
           </div>
+        )}
 
-          <input
-            id="message-font-range"
-            type="range"
-            min={MIN_FONT_SIZE}
-            max={MAX_FONT_SIZE}
-            step={1}
-            value={settings.messageFontSize}
-            onChange={(e) => updateMessageSize(Number(e.target.value))}
-            className="w-full accent-sky-400 cursor-pointer h-2 bg-slate-800"
-          />
-
-          <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
-            <span>{MIN_FONT_SIZE} px</span>
-            <span>32 px</span>
-            <span>{MAX_FONT_SIZE} px</span>
-          </div>
-        </div>
-
-        {/* 4. Arka Plan Rengi Seçimi (Açılır Liste + Tüm Renkler + Özel Renk) */}
-        <div className="bg-slate-900/90 border border-slate-700/90 p-2.5 space-y-2 text-slate-100">
-          <div className="flex items-center justify-between gap-2">
+        {/* 5. Renkler & Görünüm (Genel + Panel Bazlı Bağımsız Renk Özelleştirme) */}
+        <div className="bg-slate-900/90 border border-purple-500/40 p-2.5 space-y-2 text-slate-100">
+          <button
+            type="button"
+            onClick={() => setIsColorsSectionOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+            aria-expanded={isColorsSectionOpen}
+          >
             <div className="flex items-center gap-1.5 text-xs font-black uppercase text-purple-300 tracking-wide">
               <Palette className="w-3.5 h-3.5 shrink-0" />
-              <span>Arka Plan Rengi</span>
+              <span>Renkler & Görünüm</span>
             </div>
-            {settings.backgroundColor.toUpperCase() !== DEFAULT_BG_COLOR.toUpperCase() && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange({ ...settings, backgroundColor: DEFAULT_BG_COLOR });
-                  setIsColorDropdownOpen(false);
-                }}
-                className="text-[10px] font-bold uppercase text-slate-300 hover:text-white bg-slate-950 border border-slate-700 px-1.5 py-0.5 cursor-pointer"
-                title="Varsayılan koyu renge dön"
-              >
-                Varsayılan
-              </button>
-            )}
-          </div>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-slate-300">
+              <span>{isColorsSectionOpen ? 'Gizle' : 'Özelleştir'}</span>
+              {isColorsSectionOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </span>
+          </button>
 
-          {/* Açılır Renk Listesi Tetikleyici + Özel Renk Seçici */}
+          {/* Genel Arka Plan Hızlı Açılır Seçici */}
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setIsColorDropdownOpen((prev) => !prev)}
               aria-expanded={isColorDropdownOpen}
-              className="flex-1 h-9 px-2.5 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+              className="flex-1 h-8 px-2 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   style={{ backgroundColor: settings.backgroundColor }}
-                  className="w-5 h-5 shrink-0 border border-white/40 shadow-xs"
+                  className="w-4 h-4 shrink-0 border border-white/40 shadow-xs"
                 />
-                <span className="text-xs font-bold text-white truncate">
-                  {selectedColorName}
-                </span>
-                <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                  ({settings.backgroundColor})
+                <span className="text-[11px] font-bold text-white truncate">
+                  Genel: {selectedColorName}
                 </span>
               </div>
               {isColorDropdownOpen ? (
-                <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronUp className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               )}
             </button>
 
             <label
-              className="h-9 px-2 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center gap-1 cursor-pointer shrink-0"
-              title="İstediğiniz herhangi bir özel rengi seçin"
+              className="h-8 px-2 bg-slate-950 hover:bg-slate-900 border border-slate-700 flex items-center gap-1 cursor-pointer shrink-0"
+              title="Genel arka plan için özel renk seçin"
             >
               <input
                 type="color"
                 value={settings.backgroundColor}
-                onChange={(e) =>
-                  onChange({ ...settings, backgroundColor: e.target.value.toUpperCase() })
-                }
-                className="w-5 h-5 bg-transparent border-0 p-0 cursor-pointer"
-                aria-label="Özel Arka Plan Rengi Seç"
+                onChange={(e) => applyGlobalBackground(e.target.value)}
+                className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
+                aria-label="Özel Genel Arka Plan Rengi"
               />
               <span className="text-[10px] font-bold uppercase text-slate-300">Özel</span>
             </label>
           </div>
 
-          {/* Açılır Liste İçeriği (Tüm Renkler) */}
           {isColorDropdownOpen && (
-            <div className="max-h-56 overflow-y-auto bg-slate-950 border border-slate-700 divide-y divide-slate-800/80">
+            <div className="max-h-44 overflow-y-auto bg-slate-950 border border-slate-700 divide-y divide-slate-800/80">
               {BACKGROUND_COLOR_OPTIONS.map((color) => {
                 const isSelected =
                   settings.backgroundColor.toUpperCase() === color.hex.toUpperCase();
@@ -722,7 +958,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                     key={color.hex}
                     type="button"
                     onClick={() => {
-                      onChange({ ...settings, backgroundColor: color.hex });
+                      applyGlobalBackground(color.hex);
                       setIsColorDropdownOpen(false);
                     }}
                     className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
@@ -731,10 +967,10 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                         : 'hover:bg-slate-900 text-slate-200'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
                         style={{ backgroundColor: color.hex }}
-                        className="w-5 h-5 shrink-0 border border-white/40 shadow-xs"
+                        className="w-4 h-4 shrink-0 border border-white/40 shadow-xs"
                       />
                       <span className="text-xs font-bold truncate">{color.name}</span>
                     </div>
@@ -745,6 +981,58 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {/* Panel Bazlı Ayrıntılı Renk Seçiciler */}
+          {isColorsSectionOpen && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-800">
+              <ColorPickerRow
+                label="Üst Menü Arka Plan"
+                value={settings.headerBgColor}
+                swatches={QUICK_BG_SWATCHES}
+                onChange={(hex) => onChange({ ...settings, headerBgColor: hex })}
+              />
+              <ColorPickerRow
+                label="Üst Menü Yazı Rengi"
+                value={settings.headerTextColor}
+                swatches={QUICK_TEXT_SWATCHES}
+                onChange={(hex) => onChange({ ...settings, headerTextColor: hex })}
+              />
+              {screenMode !== 'arizalar' && (
+                <>
+                  <ColorPickerRow
+                    label="Bakım Opları Arka Plan"
+                    value={settings.operatorsBgColor}
+                    swatches={QUICK_BG_SWATCHES}
+                    onChange={(hex) => onChange({ ...settings, operatorsBgColor: hex })}
+                  />
+                  <ColorPickerRow
+                    label="Bakım Opları Yazı Rengi"
+                    value={settings.operatorsTextColor}
+                    swatches={QUICK_TEXT_SWATCHES}
+                    onChange={(hex) => onChange({ ...settings, operatorsTextColor: hex })}
+                  />
+                  <ColorPickerRow
+                    label="Ekip Sohbeti Arka Plan"
+                    value={settings.chatBgColor}
+                    swatches={QUICK_BG_SWATCHES}
+                    onChange={(hex) => onChange({ ...settings, chatBgColor: hex })}
+                  />
+                  <ColorPickerRow
+                    label="Sohbet Mesaj Kutusu"
+                    value={settings.chatCardBgColor}
+                    swatches={QUICK_BG_SWATCHES}
+                    onChange={(hex) => onChange({ ...settings, chatCardBgColor: hex })}
+                  />
+                  <ColorPickerRow
+                    label="Sohbet Mesaj Yazı Rengi"
+                    value={settings.chatTextColor}
+                    swatches={QUICK_TEXT_SWATCHES}
+                    onChange={(hex) => onChange({ ...settings, chatTextColor: hex })}
+                  />
+                </>
+              )}
             </div>
           )}
         </div>
@@ -767,7 +1055,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
           }`}
         >
           <RotateCcw className="w-3 h-3" />
-          <span>Sıfırla</span>
+          <span>Varsayılanlara Sıfırla</span>
         </button>
 
         <button

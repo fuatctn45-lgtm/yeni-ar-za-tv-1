@@ -4,6 +4,7 @@ import {
   collection,
   doc,
   query,
+  where,
   orderBy,
   limit,
   onSnapshot,
@@ -466,22 +467,121 @@ export async function fetchBakimOplariDirect(): Promise<BakimOp[]> {
   }
 }
 
-function mapDocToChatMessage(id: string, data: any): ChatMessage {
+function mapDocToChatMessage(
+  id: string,
+  data: any,
+  source: 'mesajlar' | 'messages' = 'mesajlar',
+  fromTimestampQuery: boolean = false
+): ChatMessage {
+  const isFieldSource = source === 'messages';
+  const rawSender = (
+    data.senderName ||
+    data.gonderen ||
+    data.isim ||
+    data.sender ||
+    data.userName ||
+    data.ad ||
+    (isFieldSource ? 'Sahadan Bildirim' : '')
+  )
+    .toString()
+    .trim();
+
+  const rawText = (
+    data.text ||
+    data.mesaj ||
+    data.metin ||
+    data.message ||
+    data.icerik ||
+    ''
+  )
+    .toString()
+    .trim();
+
+  const rawDiscipline = (
+    data.senderDiscipline ||
+    data.disiplin ||
+    data.discipline ||
+    data.role ||
+    data.rol ||
+    (isFieldSource ? 'Saha' : '')
+  )
+    .toString()
+    .trim();
+
+  const senderLower = rawSender.toLocaleLowerCase('tr-TR');
+  const isFieldReport =
+    isFieldSource ||
+    fromTimestampQuery ||
+    senderLower.includes('sahadan') ||
+    rawDiscipline.toLocaleLowerCase('tr-TR') === 'saha' ||
+    Boolean(data.gonderen || data.mesaj || data.metin);
+
   return {
-    id,
-    senderName: (data.senderName || data.sender || data.userName || '').trim(),
-    senderDiscipline: (data.senderDiscipline || data.discipline || data.role || '').trim(),
+    id: isFieldSource ? `field-${id}` : id,
+    senderName: rawSender || (isFieldReport ? 'Sahadan Bildirim' : 'Ekip'),
+    senderDiscipline: rawDiscipline || (isFieldReport ? 'Saha' : ''),
     senderUid: data.senderUid || null,
-    text: (data.text || data.message || '').trim(),
-    machine: typeof data.machine === 'string' && data.machine.trim() ? data.machine.trim() : null,
+    text: rawText,
+    machine:
+      typeof (data.machine || data.makine) === 'string' && (data.machine || data.makine).trim()
+        ? (data.machine || data.makine).trim()
+        : null,
     faultId: typeof data.faultId === 'string' && data.faultId.trim() ? data.faultId.trim() : null,
-    createdAt: data.createdAt || data.timestamp || null,
+    createdAt: data.createdAt || data.timestamp || data.tarih || null,
+    source,
+    isFieldReport,
   };
 }
 
+function getChatCreatedAtMs(val: any): number {
+  if (!val) return 0;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  if (typeof val?._seconds === 'number') return val._seconds * 1000;
+  if (val instanceof Date) return val.getTime();
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const t = Date.parse(val);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  return 0;
+}
+
+function mergeChatStreams(
+  groups: ChatMessage[][],
+  maxMessages: number
+): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const list of groups) {
+    for (const item of list) {
+      if (!item || !item.id || !item.text) continue;
+      const existing = byId.get(item.id);
+      if (!existing) {
+        byId.set(item.id, item);
+      } else {
+        // createdAt / mesajlar kaydı varsa isFieldReport ve zaman bilgisini koruyarak birleştir
+        const existingMs = getChatCreatedAtMs(existing.createdAt);
+        const nextMs = getChatCreatedAtMs(item.createdAt);
+        byId.set(item.id, {
+          ...existing,
+          ...item,
+          createdAt: nextMs >= existingMs ? item.createdAt : existing.createdAt,
+          isFieldReport: existing.isFieldReport || item.isFieldReport,
+        });
+      }
+    }
+  }
+  const combined = Array.from(byId.values());
+  combined.sort((a, b) => getChatCreatedAtMs(b.createdAt) - getChatCreatedAtMs(a.createdAt));
+  return combined.slice(0, maxMessages);
+}
+
+const FIELD_MESSAGES_MAX_TIMESTAMP = Timestamp.fromDate(new Date('2100-01-01T00:00:00Z'));
+
 /**
- * Kota dostu Ekip Sohbeti (mesajlar) canlı dinleyicisi:
- * - Yalnızca en son `maxMessages` (varsayılan 25) mesajı okur (`orderBy + limit`).
+ * Kota dostu Ekip Sohbeti (mesajlar) + i-istek (mesajlar/timestamp) + Sahadan Bildirimler (messages) canlı dinleyicisi:
+ * - Her akıştan yalnızca en son `maxMessages` (varsayılan 25) mesajı okur (`orderBy + limit`), `id` bazlı tekilleştirir.
+ * - `messages` koleksiyonunda `createdAt < Timestamp(2100)` filtresiyle yalnızca gerçek saha bildirimleri (Timestamp) okunur.
  * - Periyodik sorgu/polling yoktur; yalnızca yeni mesaj gelince tek okuma harcar.
  * - Kota dolumu veya yetki hatasında tekrar bağlanıp kota tüketmez.
  */
@@ -491,23 +591,33 @@ export function subscribeToMesajlar(
   maxMessages: number = 25
 ): () => void {
   let isDisposed = false;
-  let activeUnsub: (() => void) | null = null;
-  let reconnectTimer: any = null;
-  let retryDelayMs = 20000;
+  let teamCreatedAtMessages: ChatMessage[] = [];
+  let teamTimestampMessages: ChatMessage[] = [];
+  let fieldCollectionMessages: ChatMessage[] = [];
 
-  function scheduleReconnect(error?: any) {
-    const code = error?.code || '';
-    if (code === 'resource-exhausted' || code === 'permission-denied') {
-      return;
-    }
-    clearTimeout(reconnectTimer);
-    reconnectTimer = setTimeout(() => {
-      connect();
-    }, retryDelayMs);
-    retryDelayMs = Math.min(60000, retryDelayMs * 2);
-  }
+  let teamUnsub: (() => void) | null = null;
+  let teamTsUnsub: (() => void) | null = null;
+  let fieldUnsub: (() => void) | null = null;
 
-  function connect() {
+  let teamReconnectTimer: any = null;
+  let teamTsReconnectTimer: any = null;
+  let fieldReconnectTimer: any = null;
+
+  let teamRetryDelayMs = 20000;
+  let teamTsRetryDelayMs = 20000;
+  let fieldRetryDelayMs = 20000;
+
+  const emitMerged = () => {
+    if (isDisposed) return;
+    onData(
+      mergeChatStreams(
+        [teamCreatedAtMessages, teamTimestampMessages, fieldCollectionMessages],
+        maxMessages
+      )
+    );
+  };
+
+  function connectTeamCreatedAt() {
     if (isDisposed) return;
     try {
       const q = query(
@@ -515,77 +625,217 @@ export function subscribeToMesajlar(
         orderBy('createdAt', 'desc'),
         limit(maxMessages)
       );
-      activeUnsub = onSnapshot(
+      teamUnsub = onSnapshot(
         q,
         (snapshot) => {
           if (isDisposed) return;
-          retryDelayMs = 20000;
+          teamRetryDelayMs = 20000;
           const items: ChatMessage[] = [];
           snapshot.forEach((docSnap) => {
-            const msg = mapDocToChatMessage(docSnap.id, docSnap.data());
-            if (msg.text) {
-              items.push(msg);
-            }
+            const msg = mapDocToChatMessage(docSnap.id, docSnap.data(), 'mesajlar', false);
+            if (msg.text) items.push(msg);
           });
-          // En yeni mesaj üstte, eski mesajlar altta olacak şekilde (desc sırası korunur)
-          onData(items);
+          teamCreatedAtMessages = items;
+          emitMerged();
         },
         (error) => {
           if (isDisposed) return;
           handleFirestoreError(error, OperationType.GET, 'mesajlar');
           if (onError) onError(error);
-          if (activeUnsub) {
+          if (teamUnsub) {
             try {
-              activeUnsub();
+              teamUnsub();
             } catch (e) {}
-            activeUnsub = null;
+            teamUnsub = null;
           }
-          scheduleReconnect(error);
+          const code = (error as any)?.code || '';
+          if (code === 'resource-exhausted' || code === 'permission-denied') return;
+          clearTimeout(teamReconnectTimer);
+          teamReconnectTimer = setTimeout(connectTeamCreatedAt, teamRetryDelayMs);
+          teamRetryDelayMs = Math.min(60000, teamRetryDelayMs * 2);
         }
       );
     } catch (err) {
       if (isDisposed) return;
       if (onError) onError(err);
-      scheduleReconnect(err);
     }
   }
 
-  connect();
+  function connectTeamTimestamp() {
+    if (isDisposed) return;
+    try {
+      const q = query(
+        collection(db, 'mesajlar'),
+        orderBy('timestamp', 'desc'),
+        limit(maxMessages)
+      );
+      teamTsUnsub = onSnapshot(
+        q,
+        (snapshot) => {
+          if (isDisposed) return;
+          teamTsRetryDelayMs = 20000;
+          const items: ChatMessage[] = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            // Yalnızca createdAt içermeyen veya timestamp ile yazılmış i-istek kayıtlarını yakala
+            const msg = mapDocToChatMessage(docSnap.id, data, 'mesajlar', !data?.createdAt);
+            if (msg.text) items.push(msg);
+          });
+          teamTimestampMessages = items;
+          emitMerged();
+        },
+        (error) => {
+          if (isDisposed) return;
+          handleFirestoreError(error, OperationType.GET, 'mesajlar(timestamp)');
+          if (teamTsUnsub) {
+            try {
+              teamTsUnsub();
+            } catch (e) {}
+            teamTsUnsub = null;
+          }
+          const code = (error as any)?.code || '';
+          if (code === 'resource-exhausted' || code === 'permission-denied') return;
+          clearTimeout(teamTsReconnectTimer);
+          teamTsReconnectTimer = setTimeout(connectTeamTimestamp, teamTsRetryDelayMs);
+          teamTsRetryDelayMs = Math.min(60000, teamTsRetryDelayMs * 2);
+        }
+      );
+    } catch (err) {
+      if (isDisposed) return;
+      handleFirestoreError(err, OperationType.GET, 'mesajlar(timestamp)');
+    }
+  }
+
+  function connectFieldCollection() {
+    if (isDisposed) return;
+    try {
+      const q = query(
+        collection(db, 'messages'),
+        where('createdAt', '<', FIELD_MESSAGES_MAX_TIMESTAMP),
+        orderBy('createdAt', 'desc'),
+        limit(maxMessages)
+      );
+      fieldUnsub = onSnapshot(
+        q,
+        (snapshot) => {
+          if (isDisposed) return;
+          fieldRetryDelayMs = 20000;
+          const items: ChatMessage[] = [];
+          snapshot.forEach((docSnap) => {
+            const msg = mapDocToChatMessage(docSnap.id, docSnap.data(), 'messages', false);
+            if (msg.text) items.push(msg);
+          });
+          fieldCollectionMessages = items;
+          emitMerged();
+        },
+        (error) => {
+          if (isDisposed) return;
+          handleFirestoreError(error, OperationType.GET, 'messages');
+          if (fieldUnsub) {
+            try {
+              fieldUnsub();
+            } catch (e) {}
+            fieldUnsub = null;
+          }
+          const code = (error as any)?.code || '';
+          if (code === 'resource-exhausted' || code === 'permission-denied') return;
+          clearTimeout(fieldReconnectTimer);
+          fieldReconnectTimer = setTimeout(connectFieldCollection, fieldRetryDelayMs);
+          fieldRetryDelayMs = Math.min(60000, fieldRetryDelayMs * 2);
+        }
+      );
+    } catch (err) {
+      if (isDisposed) return;
+      handleFirestoreError(err, OperationType.GET, 'messages');
+    }
+  }
+
+  connectTeamCreatedAt();
+  connectTeamTimestamp();
+  connectFieldCollection();
 
   return () => {
     isDisposed = true;
-    clearTimeout(reconnectTimer);
-    if (activeUnsub) {
+    clearTimeout(teamReconnectTimer);
+    clearTimeout(teamTsReconnectTimer);
+    clearTimeout(fieldReconnectTimer);
+    if (teamUnsub) {
       try {
-        activeUnsub();
+        teamUnsub();
+      } catch (e) {}
+    }
+    if (teamTsUnsub) {
+      try {
+        teamTsUnsub();
+      } catch (e) {}
+    }
+    if (fieldUnsub) {
+      try {
+        fieldUnsub();
       } catch (e) {}
     }
   };
 }
 
 /**
- * Manuel yenileme için sınırlı mesaj okuması (kota dostu limitli sorgu)
+ * Manuel yenileme için sınırlı mesaj okuması (mesajlar + timestamp + Sahadan Bildirimler, kota dostu limitli sorgu)
  */
 export async function fetchMesajlarDirect(maxMessages: number = 25): Promise<ChatMessage[]> {
-  try {
-    const q = query(
-      collection(db, 'mesajlar'),
-      orderBy('createdAt', 'desc'),
-      limit(maxMessages)
-    );
-    const snapshot = await getDocs(q);
-    const items: ChatMessage[] = [];
-    snapshot.forEach((docSnap) => {
-      const msg = mapDocToChatMessage(docSnap.id, docSnap.data());
-      if (msg.text) {
-        items.push(msg);
-      }
+  const teamQuery = query(
+    collection(db, 'mesajlar'),
+    orderBy('createdAt', 'desc'),
+    limit(maxMessages)
+  );
+  const teamTsQuery = query(
+    collection(db, 'mesajlar'),
+    orderBy('timestamp', 'desc'),
+    limit(maxMessages)
+  );
+  const fieldQuery = query(
+    collection(db, 'messages'),
+    where('createdAt', '<', FIELD_MESSAGES_MAX_TIMESTAMP),
+    orderBy('createdAt', 'desc'),
+    limit(maxMessages)
+  );
+
+  const [teamRes, teamTsRes, fieldRes] = await Promise.allSettled([
+    getDocs(teamQuery),
+    getDocs(teamTsQuery),
+    getDocs(fieldQuery),
+  ]);
+
+  const teamItems: ChatMessage[] = [];
+  if (teamRes.status === 'fulfilled') {
+    teamRes.value.forEach((docSnap) => {
+      const msg = mapDocToChatMessage(docSnap.id, docSnap.data(), 'mesajlar', false);
+      if (msg.text) teamItems.push(msg);
     });
-    return items;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'mesajlar');
-    throw error;
+  } else {
+    handleFirestoreError(teamRes.reason, OperationType.GET, 'mesajlar');
   }
+
+  const teamTsItems: ChatMessage[] = [];
+  if (teamTsRes.status === 'fulfilled') {
+    teamTsRes.value.forEach((docSnap) => {
+      const data = docSnap.data();
+      const msg = mapDocToChatMessage(docSnap.id, data, 'mesajlar', !data?.createdAt);
+      if (msg.text) teamTsItems.push(msg);
+    });
+  } else {
+    handleFirestoreError(teamTsRes.reason, OperationType.GET, 'mesajlar(timestamp)');
+  }
+
+  const fieldItems: ChatMessage[] = [];
+  if (fieldRes.status === 'fulfilled') {
+    fieldRes.value.forEach((docSnap) => {
+      const msg = mapDocToChatMessage(docSnap.id, docSnap.data(), 'messages', false);
+      if (msg.text) fieldItems.push(msg);
+    });
+  } else {
+    handleFirestoreError(fieldRes.reason, OperationType.GET, 'messages');
+  }
+
+  return mergeChatStreams([teamItems, teamTsItems, fieldItems], maxMessages);
 }
 
 /**

@@ -18,6 +18,13 @@ interface OperatorsSidebarProps {
   fontWeight?: 'bold' | 'thin';
   messageFontSize?: number;
   backgroundColor?: string;
+  panelBgColor?: string;
+  panelTextColor?: string;
+  chatBgColor?: string;
+  chatCardBgColor?: string;
+  chatTextColor?: string;
+  hideChat?: boolean;
+  fullScreenMode?: boolean;
 }
 
 type DisciplineGroup = 'elektrik' | 'mekanik' | 'admin';
@@ -76,9 +83,19 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   fontWeight = 'bold',
   messageFontSize = 12,
   backgroundColor = '#020617',
+  panelBgColor,
+  panelTextColor,
+  chatBgColor,
+  chatCardBgColor,
+  chatTextColor,
+  hideChat = false,
+  fullScreenMode = false,
 }) => {
   const isThin = fontWeight === 'thin';
-  const lightBg = isLightColor(backgroundColor);
+  const effectiveBg = panelBgColor || backgroundColor;
+  const lightBg = isLightColor(effectiveBg);
+  const effectiveText = panelTextColor || (lightBg ? '#0F172A' : '#F1F5F9');
+
   const { elektrikList, mekanikList, adminList, totalOperators, busyCount } = useMemo(() => {
     const arizaById = new Map<string, Ariza>();
     allArizalar.forEach((a) => arizaById.set(a.id, a));
@@ -131,7 +148,6 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     });
 
     // 2. bakimOplari koleksiyonundan tekilleştirilmiş (isim bazlı) operatör listesi oluştur
-    // (Aynı isimde mükerrer belge varsa op-* kimlikli belgeyi tercih et ve aktif müdahale bilgisini koru)
     const dedupMap = new Map<
       string,
       {
@@ -146,7 +162,6 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     >();
 
     if (bakimOplari.length > 0) {
-      // op-* ile başlayan belgeleri önce işle ki kanonik isim ve id korunsun
       const sortedDocs = [...bakimOplari].sort((a, b) => {
         const aIsCanonical = a.id.startsWith('op-') ? 0 : 1;
         const bIsCanonical = b.id.startsWith('op-') ? 0 : 1;
@@ -211,7 +226,6 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       const faultEntry = busyFromFaults.get(op.key);
       const matchedArizalar: Ariza[] = faultEntry ? [...faultEntry.arizalar] : [];
 
-      // bakimOplari belgesindeki activeFaultId'yi de canlı olarak ekle
       if (op.docActiveFaultId) {
         const linkedAriza = arizaById.get(op.docActiveFaultId);
         if (
@@ -279,7 +293,6 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       }
     });
 
-    // Her grubun içinde aktif müdahalede olanlar en üstte, sonra duraklatılanlar, sonra müsaitler
     const sortGroup = (a: OperatorStatusItem, b: OperatorStatusItem) => {
       const rankA = a.isBusy ? 0 : a.isPaused ? 1 : 2;
       const rankB = b.isBusy ? 0 : b.isPaused ? 1 : 2;
@@ -324,40 +337,53 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         className={`transition-all ${
           op.isBusy
             ? lightBg
-              ? 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-slate-950/90 hover:bg-slate-900 cursor-pointer ring-1 ring-inset ring-black/40 opacity-100'
-              : 'px-[0.55em] py-[0.35em] text-[length:var(--op-active-fs)] bg-black/45 hover:bg-black/60 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100'
+              ? `${fullScreenMode ? 'px-[0.8em] py-[0.55em]' : 'px-[0.55em] py-[0.35em]'} text-[length:var(--op-active-fs)] bg-slate-950/90 hover:bg-slate-900 cursor-pointer ring-1 ring-inset ring-black/40 opacity-100`
+              : `${fullScreenMode ? 'px-[0.8em] py-[0.55em]' : 'px-[0.55em] py-[0.35em]'} text-[length:var(--op-active-fs)] bg-black/45 hover:bg-black/60 cursor-pointer ring-1 ring-inset ring-cyan-400/40 opacity-100`
             : op.isPaused
             ? lightBg
-              ? 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-black/5 hover:bg-black/10 cursor-pointer'
-              : 'px-[0.55em] py-[0.3em] text-[length:var(--op-active-fs)] bg-black/25 hover:bg-black/40 cursor-pointer'
+              ? `${fullScreenMode ? 'px-[0.8em] py-[0.45em]' : 'px-[0.55em] py-[0.3em]'} text-[length:var(--op-active-fs)] bg-black/5 hover:bg-black/10 cursor-pointer`
+              : `${fullScreenMode ? 'px-[0.8em] py-[0.45em]' : 'px-[0.55em] py-[0.3em]'} text-[length:var(--op-active-fs)] bg-black/25 hover:bg-black/40 cursor-pointer`
             : lightBg
-            ? 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-transparent opacity-45 hover:opacity-80'
-            : 'px-[0.45em] py-[0.15em] text-[length:var(--op-passive-fs)] bg-transparent opacity-40 hover:opacity-75'
+            ? `${fullScreenMode ? 'px-[0.75em] py-[0.32em]' : 'px-[0.45em] py-[0.15em]'} text-[length:var(--op-passive-fs)] bg-transparent opacity-60 hover:opacity-90`
+            : `${fullScreenMode ? 'px-[0.75em] py-[0.32em]' : 'px-[0.45em] py-[0.15em]'} text-[length:var(--op-passive-fs)] bg-transparent opacity-55 hover:opacity-85`
         }`}
       >
         {/* 1. Satır: Durum Noktası + Operatör Adı + Durum Rozeti */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className={`flex items-center min-w-0 ${op.isBusy || op.isPaused ? 'gap-1.5' : 'gap-1'} ${op.isPaused ? 'opacity-45' : ''}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className={`flex items-center min-w-0 ${op.isBusy || op.isPaused ? 'gap-2' : 'gap-1.5'} ${op.isPaused ? 'opacity-55' : ''}`}>
             {op.isBusy ? (
               <span className="relative flex h-[0.78em] w-[0.78em] shrink-0 text-[length:var(--op-active-fs)]">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
                 <span className="relative inline-flex rounded-full h-full w-full bg-yellow-400 shadow-[0_0_8px_#facc15] animate-andon-blink" />
               </span>
             ) : op.isPaused ? (
-              <User className={`w-[0.95em] h-[0.95em] text-[length:var(--op-active-fs)] shrink-0 ${lightBg ? 'text-black/60' : 'text-slate-400'}`} />
+              <User
+                style={panelTextColor ? { color: effectiveText } : undefined}
+                className={`w-[0.95em] h-[0.95em] text-[length:var(--op-active-fs)] shrink-0 opacity-75 ${!panelTextColor ? (lightBg ? 'text-black/60' : 'text-slate-400') : ''}`}
+              />
             ) : (
-              <User className={`w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] shrink-0 ${lightBg ? 'text-black/60' : 'text-slate-400'}`} />
+              <User
+                style={panelTextColor ? { color: effectiveText } : undefined}
+                className={`w-[0.95em] h-[0.95em] text-[length:var(--op-passive-fs)] shrink-0 opacity-75 ${!panelTextColor ? (lightBg ? 'text-black/60' : 'text-slate-400') : ''}`}
+              />
             )}
             <span
+              style={
+                !op.isBusy && panelTextColor
+                  ? { color: effectiveText }
+                  : op.isBusy && panelTextColor && !lightBg
+                  ? { color: effectiveText }
+                  : undefined
+              }
               className={`uppercase tracking-tight truncate leading-tight ${
                 op.isBusy
-                  ? `text-[length:var(--op-active-fs)] text-white ${isThin ? 'font-light' : 'font-black'}`
+                  ? `text-[length:var(--op-active-fs)] ${!panelTextColor || lightBg ? 'text-white' : ''} ${isThin ? 'font-light' : 'font-black'}`
                   : op.isPaused
-                  ? `text-[length:var(--op-active-fs)] ${lightBg ? 'text-black' : 'text-slate-300'} ${isThin ? 'font-light' : 'font-bold'}`
-                  : `text-[length:var(--op-passive-fs)] ${lightBg ? 'text-black' : 'text-slate-300'} ${isThin ? 'font-extralight' : 'font-bold'}`
+                  ? `text-[length:var(--op-active-fs)] ${!panelTextColor ? (lightBg ? 'text-black' : 'text-slate-300') : ''} ${isThin ? 'font-light' : 'font-bold'}`
+                  : `text-[length:var(--op-passive-fs)] ${!panelTextColor ? (lightBg ? 'text-black' : 'text-slate-300') : ''} ${isThin ? 'font-extralight' : 'font-bold'}`
               }`}
             >
-              {formatShortName(op.name)}
+              {fullScreenMode ? op.name : formatShortName(op.name)}
             </span>
           </div>
 
@@ -382,8 +408,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
             </span>
           ) : (
             <span
-              className={`shrink-0 text-[length:var(--op-passive-badge-fs)] uppercase leading-none ${
-                lightBg ? 'text-black/75' : 'text-slate-400'
+              style={panelTextColor ? { color: effectiveText } : undefined}
+              className={`shrink-0 text-[length:var(--op-passive-badge-fs)] uppercase leading-none opacity-75 ${
+                !panelTextColor ? (lightBg ? 'text-black/75' : 'text-slate-400') : ''
               } ${isThin ? 'font-extralight' : 'font-semibold'}`}
             >
               MÜSAİT
@@ -391,9 +418,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           )}
         </div>
 
-        {/* 2. Satır: Müdahalede veya Duraklatıldı ise hangi makinede olduğu görünür (Duraklatıldıysa pasif/soluk) */}
+        {/* 2. Satır: Müdahalede veya Duraklatıldı ise hangi makinede olduğu görünür */}
         {(op.isBusy || op.isPaused) && op.activeMachineName && (
-          <div className={`mt-1 pl-4 flex flex-col gap-0.5 ${op.isPaused ? 'opacity-40' : ''}`}>
+          <div className={`mt-1 pl-4 flex flex-col gap-0.5 ${op.isPaused ? 'opacity-50' : ''}`}>
             <div
               className={`text-[length:var(--op-machine-fs)] uppercase leading-tight truncate ${
                 op.isPaused ? 'text-slate-400' : 'text-cyan-200'
@@ -402,9 +429,9 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
               {op.activeMachineName}
             </div>
             {(primaryAriza?.description || primaryAriza?.jobType || primaryAriza?.breakReason || elapsed) && (
-              <div className="flex items-center justify-between gap-1 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
+              <div className="flex items-center justify-between gap-2 text-[length:var(--op-sub-fs)] font-mono text-cyan-300/85 leading-tight">
                 <span
-                  className={`truncate font-sans ${op.isPaused ? 'text-slate-500' : 'text-slate-300'} ${
+                  className={`truncate font-sans ${op.isPaused ? 'text-slate-400' : 'text-slate-300'} ${
                     isThin ? 'font-extralight' : 'font-medium'
                   }`}
                 >
@@ -414,7 +441,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
                 </span>
                 {elapsed && (
                   <span
-                    className={`shrink-0 ${op.isPaused ? 'text-slate-500' : 'text-cyan-300'} ${
+                    className={`shrink-0 ${op.isPaused ? 'text-slate-400' : 'text-cyan-300'} ${
                       isThin ? 'font-light' : 'font-bold'
                     }`}
                   >
@@ -434,43 +461,47 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   const mekanikBusy = mekanikList.filter((o) => o.isBusy).length;
   const adminBusy = adminList.filter((o) => o.isBusy).length;
 
-  const sidebarStyle = {
+  const sidebarStyle: React.CSSProperties = {
     '--op-active-fs': `${fontSize}px`,
-    '--op-passive-fs': `${Math.max(4, Math.round(fontSize * 0.78))}px`,
+    '--op-passive-fs': `${Math.max(4, Math.round(fontSize * (fullScreenMode ? 0.86 : 0.78)))}px`,
     '--op-machine-fs': `${Math.max(4, Math.round(fontSize * 0.9))}px`,
     '--op-sub-fs': `${Math.max(4, Math.round(fontSize * 0.78))}px`,
     '--op-badge-fs': `${Math.max(4, Math.round(fontSize * 0.72))}px`,
-    '--op-passive-badge-fs': `${Math.max(4, Math.round(fontSize * 0.62))}px`,
+    '--op-passive-badge-fs': `${Math.max(4, Math.round(fontSize * 0.65))}px`,
     '--op-group-fs': `${Math.max(4, Math.round(fontSize * 0.88))}px`,
-    width: `${Math.min(540, Math.max(110, Math.round(fontSize * 17)))}px`,
-    backgroundColor,
+    backgroundColor: effectiveBg,
+    color: effectiveText,
+    ...(fullScreenMode
+      ? {}
+      : { width: `${Math.min(540, Math.max(110, Math.round(fontSize * 17)))}px` }),
   } as React.CSSProperties;
 
   return (
     <aside
       style={sidebarStyle}
-      className={`max-w-[44vw] shrink-0 border-r-2 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-150 ${
-        lightBg ? 'border-black/25' : 'border-white/15'
-      }`}
+      className={`${
+        fullScreenMode
+          ? 'w-full h-full flex-1 min-h-0 flex flex-col select-none overflow-hidden transition-colors duration-150'
+          : 'max-w-[44vw] shrink-0 border-r-2 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-150'
+      } ${lightBg ? 'border-black/25' : 'border-white/15'}`}
     >
       {/* Sol Panel Başlığı */}
       <div
-        className={`border-b px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0 ${
+        className={`border-b px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 ${
           lightBg ? 'bg-black/10 border-black/25' : 'bg-black/30 border-white/15'
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Wrench className={`w-3.5 h-3.5 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
+          <Wrench className={`w-4 h-4 shrink-0 ${lightBg ? 'text-black' : 'text-cyan-400'}`} />
           <span
-            className={`text-[11px] font-black uppercase tracking-wide truncate ${
-              lightBg ? 'text-black' : 'text-white'
-            }`}
+            style={{ color: effectiveText }}
+            className={`${fullScreenMode ? 'text-[length:var(--op-group-fs)]' : 'text-[11px]'} font-black uppercase tracking-wide truncate`}
           >
             BAKIM OPLARI
           </span>
         </div>
         <span
-          className={`px-1.5 py-0.5 text-[10px] font-mono font-black border shrink-0 ${
+          className={`px-2 py-0.5 text-[10px] font-mono font-black border shrink-0 ${
             busyCount > 0
               ? 'bg-cyan-950 text-cyan-300 border-cyan-400/70'
               : lightBg
@@ -484,9 +515,12 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       </div>
 
       {/* Veritabanı bakimOplari Disiplinine Göre Gruplanmış Aşağı Doğru Liste */}
-      <div className="shrink-0 max-h-[58%] overflow-y-auto">
+      <div className={hideChat || fullScreenMode ? 'flex-1 min-h-0 overflow-y-auto' : 'shrink-0 max-h-[58%] overflow-y-auto'}>
         {totalOperators === 0 ? (
-          <div className={`p-3 text-center text-[10px] font-bold uppercase ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
+          <div
+            style={{ color: effectiveText }}
+            className="p-4 text-center text-xs font-bold uppercase opacity-65"
+          >
             Operatör verisi yükleniyor...
           </div>
         ) : (
@@ -509,7 +543,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
 
               <div className={`divide-y ${lightBg ? 'divide-black/15' : 'divide-white/10'}`}>
                 {elektrikList.length === 0 ? (
-                  <div className={`px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
+                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center opacity-65">
                     Kayıtlı elektrik operatörü yok
                   </div>
                 ) : (
@@ -536,7 +570,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
 
               <div className={`divide-y ${lightBg ? 'divide-black/15' : 'divide-white/10'}`}>
                 {mekanikList.length === 0 ? (
-                  <div className={`px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center ${lightBg ? 'text-black/60' : 'text-slate-400'}`}>
+                  <div className="px-2.5 py-2 text-[length:var(--op-passive-fs)] font-bold text-center opacity-65">
                     Kayıtlı mekanik operatörü yok
                   </div>
                 ) : (
@@ -571,14 +605,19 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
         )}
       </div>
 
-      {/* Alt Boş Alanda Ekip Sohbeti (Sistem İçi Mesajlar) */}
-      <TeamChatPanel
-        messages={messages}
-        allArizalar={allArizalar}
-        onSelectAriza={onSelectAriza}
-        fontSize={messageFontSize}
-        backgroundColor={backgroundColor}
-      />
+      {/* Alt Boş Alanda Ekip Sohbeti (Yalnızca birleşik görünümde — 2. monitörde ayrı büyük panel olarak gösterilir) */}
+      {!hideChat && (
+        <TeamChatPanel
+          messages={messages}
+          allArizalar={allArizalar}
+          onSelectAriza={onSelectAriza}
+          fontSize={messageFontSize}
+          backgroundColor={backgroundColor}
+          panelBgColor={chatBgColor}
+          cardBgColor={chatCardBgColor}
+          textColor={chatTextColor}
+        />
+      )}
 
       {/* Alt Özet Çubuğu */}
       <div

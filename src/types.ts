@@ -94,6 +94,9 @@ export interface PlantSettings {
   };
 }
 
+export type ScreenMode = 'tumu' | 'arizalar' | 'ekip';
+export type SecondScreenLayout = 'auto' | 'horizontal' | 'vertical';
+
 export interface ChatMessage {
   id: string;
   senderName: string;
@@ -103,4 +106,6 @@ export interface ChatMessage {
   machine?: string | null;
   faultId?: string | null;
   createdAt?: any;
+  source?: 'mesajlar' | 'messages';
+  isFieldReport?: boolean;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Radio } from 'lucide-react';
 import { Ariza, ChatMessage } from '../types';
 import { formatTimeOnly, parseFirestoreDate } from '../utils/date';
 import { formatShortName } from '../utils/technicians';
@@ -11,6 +11,10 @@ interface TeamChatPanelProps {
   onSelectAriza?: (ariza: Ariza) => void;
   fontSize?: number;
   backgroundColor?: string;
+  panelBgColor?: string;
+  cardBgColor?: string;
+  textColor?: string;
+  fullScreenMode?: boolean;
 }
 
 function normalizeStr(val?: string | null): string {
@@ -36,6 +40,13 @@ function isSystemMessage(msg: ChatMessage): boolean {
 function isAdminMessage(msg: ChatMessage): boolean {
   const discNorm = normalizeStr(msg.senderDiscipline);
   return discNorm.includes('admin') || discNorm.includes('yonetici');
+}
+
+function isFieldMessage(msg: ChatMessage): boolean {
+  if (msg.isFieldReport || msg.source === 'messages') return true;
+  const nameNorm = normalizeStr(msg.senderName);
+  const discNorm = normalizeStr(msg.senderDiscipline);
+  return nameNorm.includes('sahadan') || discNorm === 'saha';
 }
 
 function formatChatSenderName(rawName?: string): string {
@@ -71,9 +82,17 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
   onSelectAriza,
   fontSize = 12,
   backgroundColor = '#020617',
+  panelBgColor,
+  cardBgColor,
+  textColor,
+  fullScreenMode = false,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const lightBg = isLightColor(backgroundColor);
+  const effectivePanelBg = panelBgColor || backgroundColor;
+  const lightBg = isLightColor(effectivePanelBg);
+  const effectiveCardBg = cardBgColor || '#161B22';
+  const lightCard = isLightColor(effectiveCardBg);
+  const effectiveTextColor = textColor || (lightCard ? '#0F172A' : '#FFFFFF');
 
   const newestMessageId = messages.length > 0 ? messages[0].id : '';
   useEffect(() => {
@@ -95,25 +114,30 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
     '--msg-meta-fs': `${Math.max(4, Math.round(fontSize * 0.82))}px`,
     '--msg-badge-fs': `${Math.max(4, Math.round(fontSize * 0.74))}px`,
     '--msg-machine-fs': `${Math.max(4, Math.round(fontSize * 0.84))}px`,
-    '--msg-head-fs': `${Math.max(9, Math.min(22, Math.round(fontSize * 0.96)))}px`,
+    '--msg-head-fs': `${Math.max(10, Math.min(26, Math.round(fontSize * (fullScreenMode ? 1.05 : 0.96))))}px`,
+    backgroundColor: effectivePanelBg,
   } as React.CSSProperties;
 
   return (
     <section
       style={panelStyle}
       aria-label="Ekip Sohbeti"
-      className={`flex-1 min-h-[150px] flex flex-col overflow-hidden border-t-2 ${
-        lightBg ? 'border-black/25' : 'border-white/15'
+      className={`${
+        fullScreenMode
+          ? 'w-full h-full flex-1 min-h-0 flex flex-col overflow-hidden'
+          : `flex-1 min-h-[150px] flex flex-col overflow-hidden border-t-2 ${
+              lightBg ? 'border-black/25' : 'border-white/15'
+            }`
       }`}
     >
       {/* Ekip Sohbeti Başlık Şeridi */}
       <div
-        className={`px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 border-b ${
-          lightBg ? 'bg-black/10 border-black/20' : 'bg-[#0b0f14]/90 border-white/10'
+        className={`px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 border-b ${
+          lightBg ? 'bg-black/10 border-black/20' : 'bg-black/35 border-white/15'
         }`}
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="w-2 h-2 rounded-[2px] bg-cyan-400 shrink-0 shadow-[0_0_6px_rgba(34,211,238,0.7)]" />
+          <span className="w-2.5 h-2.5 rounded-[2px] bg-cyan-400 shrink-0 shadow-[0_0_6px_rgba(34,211,238,0.7)]" />
           <span className="text-[length:var(--msg-head-fs)] font-black tracking-tight truncate leading-none">
             <span className={lightBg ? 'text-black' : 'text-white'}>Ekip </span>
             <span className={lightBg ? 'text-cyan-800' : 'text-cyan-400'}>Sohbeti</span>
@@ -121,26 +145,32 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
         </div>
         <span
           className={`text-[length:var(--msg-meta-fs)] font-mono font-semibold shrink-0 leading-none ${
-            lightBg ? 'text-black/70' : 'text-slate-400'
+            lightBg ? 'text-black/75' : 'text-slate-300'
           }`}
         >
           {messages.length} mesaj
         </span>
       </div>
 
-      {/* Mesaj Alanı (Admin & Sistem mesajları altın/amber sol çizgili vurgulu kart, diğer ekip mesajları koyu kart) */}
-      <div className="flex-1 min-h-0 p-1.5 flex flex-col overflow-hidden">
+      {/* Mesaj Alanı */}
+      <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${fullScreenMode ? 'p-2.5' : 'p-1.5'}`}>
         <div
           ref={scrollContainerRef}
-          className={`flex-1 min-h-0 rounded-xl border overflow-y-auto px-2 py-2 flex flex-col gap-2 ${
+          style={panelBgColor ? { backgroundColor: panelBgColor } : undefined}
+          className={`flex-1 min-h-0 rounded-xl border overflow-y-auto flex flex-col ${
+            fullScreenMode ? 'px-3 py-3 gap-2.5' : 'px-2 py-2 gap-2'
+          } ${
             lightBg
-              ? 'bg-slate-950/90 border-black/30'
-              : 'bg-[#0d1117]/90 border-white/10'
-          }`}
+              ? 'border-black/25'
+              : 'border-white/15'
+          } ${!panelBgColor ? (lightBg ? 'bg-slate-950/90' : 'bg-[#0d1117]/90') : ''}`}
         >
           {messages.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-center px-2">
-              <span className="text-[length:var(--msg-meta-fs)] font-medium text-slate-500">
+              <span
+                style={{ color: lightBg ? '#334155' : '#94A3B8' }}
+                className="text-[length:var(--msg-meta-fs)] font-medium"
+              >
                 Henüz ekip mesajı yok
               </span>
             </div>
@@ -148,6 +178,7 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
             messages.map((msg) => {
               const isSystem = isSystemMessage(msg);
               const isAdmin = !isSystem && isAdminMessage(msg);
+              const isField = !isSystem && !isAdmin && isFieldMessage(msg);
               const isHighlighted = isSystem || isAdmin;
 
               const linkedAriza =
@@ -155,14 +186,31 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                   ? allArizalar.find((a) => a.id === msg.faultId) || null
                   : null;
               const dateTimeStr = formatChatDateTime(msg.createdAt);
-              const senderLabel = isSystem ? 'SİSTEM' : formatChatSenderName(msg.senderName);
+              const senderLabel = isSystem
+                ? 'SİSTEM'
+                : isField
+                ? msg.senderName || 'SAHADAN BİLDİRİM'
+                : fullScreenMode
+                ? msg.senderName || formatChatSenderName(msg.senderName)
+                : formatChatSenderName(msg.senderName);
               const disciplineLabel = isSystem
                 ? 'SİSTEM'
+                : isField
+                ? 'SAHA BİLDİRİMİ'
                 : msg.senderDiscipline || (isAdmin ? 'Admin' : 'Bakım');
+
+              const customCardStyle: React.CSSProperties | undefined =
+                !isHighlighted && !isField
+                  ? {
+                      backgroundColor: effectiveCardBg,
+                      color: effectiveTextColor,
+                    }
+                  : undefined;
 
               return (
                 <div
                   key={msg.id}
+                  style={customCardStyle}
                   onClick={() => {
                     if (linkedAriza && onSelectAriza) {
                       onSelectAriza(linkedAriza);
@@ -173,25 +221,34 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                       ? `${msg.senderName} (${disciplineLabel}) • Arıza detayı için tıklayın`
                       : `${msg.senderName} (${disciplineLabel})`
                   }
-                  className={`w-full rounded-xl border px-2.5 py-2 flex flex-col gap-1 transition-colors ${
-                    linkedAriza ? 'cursor-pointer hover:brightness-110' : ''
-                  } ${
+                  className={`w-full rounded-xl border flex flex-col gap-1 transition-colors ${
+                    fullScreenMode ? 'px-3.5 py-2.5' : 'px-2.5 py-2'
+                  } ${linkedAriza ? 'cursor-pointer hover:brightness-110' : ''} ${
                     isHighlighted
                       ? 'bg-[#211805]/95 border-amber-500/45 border-l-4 border-l-[#facc15] shadow-[0_0_12px_rgba(250,204,21,0.10)]'
-                      : 'bg-[#161b22]/95 border-white/15 shadow-xs'
+                      : isField
+                      ? 'bg-[#261405]/95 border-orange-500/55 border-l-4 border-l-orange-400 shadow-[0_0_12px_rgba(251,146,60,0.12)]'
+                      : lightCard
+                      ? 'border-black/20 shadow-xs'
+                      : 'border-white/15 shadow-xs'
                   }`}
                 >
                   {/* Üst Bilgi Satırı: Gönderen + Rozet + Tarih/Saat */}
                   <div className="flex items-center justify-between gap-2 leading-tight">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
+                        style={!isHighlighted && !isField ? { color: effectiveTextColor } : undefined}
                         className={`text-[length:var(--msg-meta-fs)] truncate ${
                           isHighlighted
                             ? 'font-black text-[#fbbf24] uppercase tracking-wide'
-                            : 'font-bold text-slate-200'
+                            : isField
+                            ? 'font-black text-orange-300 uppercase tracking-wide'
+                            : 'font-bold opacity-85'
                         }`}
                       >
-                        {isHighlighted ? senderLabel : `${senderLabel} · ${disciplineLabel}`}
+                        {isHighlighted || isField
+                          ? senderLabel
+                          : `${senderLabel} · ${disciplineLabel}`}
                       </span>
 
                       {isHighlighted && (
@@ -200,11 +257,23 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
                           <span>{isSystem ? 'SİSTEM' : 'ADMİN'}</span>
                         </span>
                       )}
+
+                      {isField && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-orange-500/20 border border-orange-400/65 text-orange-300 text-[length:var(--msg-badge-fs)] font-black uppercase leading-none shrink-0">
+                          <Radio className="w-[1em] h-[1em] shrink-0" />
+                          <span>SAHA</span>
+                        </span>
+                      )}
                     </div>
 
                     <span
+                      style={!isHighlighted && !isField ? { color: effectiveTextColor } : undefined}
                       className={`text-[length:var(--msg-meta-fs)] font-mono shrink-0 ${
-                        isHighlighted ? 'text-amber-300/75' : 'text-slate-400'
+                        isHighlighted
+                          ? 'text-amber-300/75'
+                          : isField
+                          ? 'text-orange-300/80'
+                          : 'opacity-70'
                       }`}
                     >
                       {dateTimeStr}
@@ -220,8 +289,15 @@ export const TeamChatPanel: React.FC<TeamChatPanelProps> = ({
 
                   {/* Mesaj İçeriği */}
                   <div
-                    className={`text-[length:var(--msg-text-fs)] text-white leading-snug break-words whitespace-pre-wrap ${
-                      isHighlighted ? 'font-bold' : 'font-medium'
+                    style={
+                      !isHighlighted && !isField
+                        ? { color: effectiveTextColor }
+                        : textColor && textColor.toUpperCase() !== '#FFFFFF'
+                        ? { color: textColor }
+                        : undefined
+                    }
+                    className={`text-[length:var(--msg-text-fs)] leading-snug break-words whitespace-pre-wrap ${
+                      isHighlighted || isField ? 'font-bold text-white' : 'font-medium'
                     }`}
                   >
                     {msg.text}
