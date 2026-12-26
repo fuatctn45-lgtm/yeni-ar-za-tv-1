@@ -23,6 +23,7 @@ import { TeamChatPanel } from './components/TeamChatPanel';
 import {
   FontSettingsMenu,
   FontSettings,
+  clampChatWidthPercent,
   getDefaultFontSettings,
   loadFontSettings,
   saveFontSettings,
@@ -233,6 +234,7 @@ export default function App() {
 
   const prevCountRef = useRef<number>(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const secondScreenSplitRef = useRef<HTMLDivElement>(null);
 
   // BroadcastChannel için güncel durum referansları (1. monitör -> 2. monitör sıfır ek okuma paylaşımı)
   const latestArizalarRef = useRef<Ariza[]>([]);
@@ -790,6 +792,44 @@ export default function App() {
     fontSettings.secondScreenLayout === 'vertical' ||
     (fontSettings.secondScreenLayout === 'auto' && isPortraitViewport);
 
+  const chatWidthPct = clampChatWidthPercent(fontSettings.chatWidthPercent, 45);
+  const opsWidthPct = 100 - chatWidthPct;
+
+  // 2. Monitörde Bakım Opları ile Ekip Sohbeti arasındaki ayırıcıyı fare/dokunma ile sürükleyerek boyutlandırma
+  const handleStartSplitResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const container = secondScreenSplitRef.current;
+      if (!container) return;
+
+      const updateFromClientPos = (clientX: number, clientY: number) => {
+        const rect = container.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const rawChatPct = useVerticalSecondScreen
+          ? ((rect.bottom - clientY) / rect.height) * 100
+          : ((rect.right - clientX) / rect.width) * 100;
+        const nextPct = clampChatWidthPercent(rawChatPct, 45);
+        setFontSettings((prev) =>
+          prev.chatWidthPercent === nextPct ? prev : { ...prev, chatWidthPercent: nextPct }
+        );
+      };
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        updateFromClientPos(moveEvent.clientX, moveEvent.clientY);
+      };
+      const handlePointerUp = () => {
+        window.removeEventListener('pointermove', handlePointerMove);
+        window.removeEventListener('pointerup', handlePointerUp);
+        window.removeEventListener('pointercancel', handlePointerUp);
+      };
+
+      window.addEventListener('pointermove', handlePointerMove);
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+    },
+    [useVerticalSecondScreen]
+  );
+
   return (
     <div
       style={{ backgroundColor: fontSettings.backgroundColor }}
@@ -829,15 +869,19 @@ export default function App() {
         {screenMode === 'ekip' ? (
           /* 2. MONİTÖR TAM EKRAN MODU: YALNIZCA BAKIM OPLARI & EKİP SOHBETİ */
           <div
+            ref={secondScreenSplitRef}
             className={`flex-1 min-h-0 flex overflow-hidden ${
               useVerticalSecondScreen ? 'flex-col' : 'flex-row'
             }`}
           >
             <div
-              className={`min-h-0 min-w-0 flex flex-col overflow-hidden ${
+              style={
                 useVerticalSecondScreen
-                  ? `h-[52%] w-full border-b-2 ${lightBg ? 'border-black/25' : 'border-white/15'}`
-                  : `w-[55%] h-full border-r-2 ${lightBg ? 'border-black/25' : 'border-white/15'}`
+                  ? { height: `${opsWidthPct}%` }
+                  : { width: `${opsWidthPct}%` }
+              }
+              className={`min-h-0 min-w-0 flex flex-col overflow-hidden ${
+                useVerticalSecondScreen ? 'w-full' : 'h-full'
               }`}
             >
               <OperatorsSidebar
@@ -859,9 +903,42 @@ export default function App() {
               />
             </div>
 
+            {/* Sürüklenebilir Ayırıcı Çubuk (Genişlik/Yükseklik Ayarı) */}
             <div
+              role="separator"
+              aria-orientation={useVerticalSecondScreen ? 'horizontal' : 'vertical'}
+              aria-label="Ekip Sohbeti boyutunu sürükleyerek ayarla"
+              title="Ekip Sohbeti genişliğini sürükleyerek ayarlayın"
+              onPointerDown={handleStartSplitResize}
+              className={`shrink-0 group flex items-center justify-center touch-none transition-colors ${
+                useVerticalSecondScreen
+                  ? 'h-2 w-full cursor-row-resize'
+                  : 'w-2 h-full cursor-col-resize'
+              } ${
+                lightBg
+                  ? 'bg-black/15 hover:bg-cyan-600/50'
+                  : 'bg-white/10 hover:bg-cyan-400/50'
+              }`}
+            >
+              <span
+                className={`rounded-full transition-colors ${
+                  useVerticalSecondScreen ? 'w-10 h-1' : 'h-10 w-1'
+                } ${
+                  lightBg
+                    ? 'bg-black/35 group-hover:bg-cyan-700'
+                    : 'bg-white/35 group-hover:bg-cyan-300'
+                }`}
+              />
+            </div>
+
+            <div
+              style={
+                useVerticalSecondScreen
+                  ? { height: `${chatWidthPct}%` }
+                  : { width: `${chatWidthPct}%` }
+              }
               className={`min-h-0 min-w-0 flex flex-col overflow-hidden ${
-                useVerticalSecondScreen ? 'h-[48%] w-full' : 'w-[45%] h-full'
+                useVerticalSecondScreen ? 'w-full' : 'h-full'
               }`}
             >
               <TeamChatPanel
@@ -873,6 +950,7 @@ export default function App() {
                 panelBgColor={fontSettings.chatBgColor}
                 cardBgColor={fontSettings.chatCardBgColor}
                 textColor={fontSettings.chatTextColor}
+                chatStyle={fontSettings.chatStyle}
                 fullScreenMode={true}
               />
             </div>
@@ -892,6 +970,8 @@ export default function App() {
                 durationFontSize={fontSettings.operatorDurationFontSize}
                 cardStyle={fontSettings.operatorCardStyle}
                 messageFontSize={fontSettings.messageFontSize}
+                sidebarWidthPercent={fontSettings.chatWidthPercent}
+                chatStyle={fontSettings.chatStyle}
                 backgroundColor={fontSettings.backgroundColor}
                 panelBgColor={fontSettings.operatorsBgColor}
                 panelTextColor={fontSettings.operatorsTextColor}

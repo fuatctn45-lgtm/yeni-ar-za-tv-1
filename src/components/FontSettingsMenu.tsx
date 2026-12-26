@@ -19,8 +19,10 @@ import {
   Clock,
   LayoutList,
   LayoutGrid,
+  MoveHorizontal,
+  MessageCircle,
 } from 'lucide-react';
-import { OperatorCardStyle, ScreenMode, SecondScreenLayout } from '../types';
+import { ChatStyle, OperatorCardStyle, ScreenMode, SecondScreenLayout } from '../types';
 import {
   BACKGROUND_COLOR_OPTIONS,
   DEFAULT_BG_COLOR,
@@ -38,6 +40,8 @@ export interface FontSettings {
   operatorCardStyle: OperatorCardStyle; // 'row' (Geniş Satır) | 'grid' (2 Sütun Kart)
   arizaRowFontSize: number; // 4 - 60 (px)
   messageFontSize: number; // 4 - 60 (px) — Ekip Sohbeti mesaj yazı boyutu
+  chatWidthPercent: number; // 15 - 75 (%) — Ekip Sohbeti panel genişliği
+  chatStyle: ChatStyle; // 'classic' | 'whatsapp' — Ekip Sohbeti görünüm stili
   backgroundColor: string; // Genel ekran arka plan rengi (#HEX)
   headerBgColor: string; // Üst menü arka plan rengi
   headerTextColor: string; // Üst menü yazı rengi
@@ -53,6 +57,8 @@ export const MIN_FONT_SIZE = 4;
 export const MAX_FONT_SIZE = 60;
 export const MIN_DURATION_FONT_SIZE = 14;
 export const MAX_DURATION_FONT_SIZE = 72;
+export const MIN_CHAT_WIDTH_PCT = 15;
+export const MAX_CHAT_WIDTH_PCT = 75;
 export const MIN_SCREEN_SCALE = 35;
 export const MAX_SCREEN_SCALE = 150;
 
@@ -90,6 +96,8 @@ export function getDefaultFontSettings(mode: ScreenMode = 'tumu'): FontSettings 
     operatorCardStyle: 'row',
     arizaRowFontSize: 13,
     messageFontSize: isSecondScreen ? 15 : 12,
+    chatWidthPercent: isSecondScreen ? 45 : 22,
+    chatStyle: 'classic',
     backgroundColor: DEFAULT_BG_COLOR,
     headerBgColor: DEFAULT_HEADER_BG,
     headerTextColor: DEFAULT_HEADER_TEXT,
@@ -110,6 +118,8 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
   operatorCardStyle: 'row',
   arizaRowFontSize: 13,
   messageFontSize: 12,
+  chatWidthPercent: 22,
+  chatStyle: 'classic',
   backgroundColor: DEFAULT_BG_COLOR,
   headerBgColor: DEFAULT_HEADER_BG,
   headerTextColor: DEFAULT_HEADER_TEXT,
@@ -137,6 +147,11 @@ export function clampFontSize(value: number, fallback: number): number {
 export function clampDurationFontSize(value: number, fallback: number): number {
   if (!Number.isFinite(value)) return fallback;
   return Math.min(MAX_DURATION_FONT_SIZE, Math.max(MIN_DURATION_FONT_SIZE, Math.round(value)));
+}
+
+export function clampChatWidthPercent(value: number, fallback: number): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(MAX_CHAT_WIDTH_PCT, Math.max(MIN_CHAT_WIDTH_PCT, Math.round(value)));
 }
 
 export function clampScreenScale(value: number, fallback: number): number {
@@ -219,6 +234,11 @@ export function loadFontSettings(mode: ScreenMode = 'tumu'): FontSettings {
         Number(parsed?.messageFontSize),
         defaults.messageFontSize
       ),
+      chatWidthPercent:
+        parsed?.chatWidthPercent !== undefined
+          ? clampChatWidthPercent(Number(parsed.chatWidthPercent), defaults.chatWidthPercent)
+          : defaults.chatWidthPercent,
+      chatStyle: parsed?.chatStyle === 'whatsapp' ? 'whatsapp' : 'classic',
       backgroundColor,
       headerBgColor,
       headerTextColor,
@@ -359,6 +379,7 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   const [durDraft, setDurDraft] = useState<string>(String(settings.operatorDurationFontSize));
   const [arizaDraft, setArizaDraft] = useState<string>(String(settings.arizaRowFontSize));
   const [msgDraft, setMsgDraft] = useState<string>(String(settings.messageFontSize));
+  const [chatWidthDraft, setChatWidthDraft] = useState<string>(String(settings.chatWidthPercent));
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState<boolean>(false);
   const [isColorsSectionOpen, setIsColorsSectionOpen] = useState<boolean>(screenMode === 'ekip');
 
@@ -385,6 +406,10 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
   useEffect(() => {
     setMsgDraft(String(settings.messageFontSize));
   }, [settings.messageFontSize]);
+
+  useEffect(() => {
+    setChatWidthDraft(String(settings.chatWidthPercent));
+  }, [settings.chatWidthPercent]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -428,6 +453,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     onChange({
       ...settings,
       messageFontSize: clampFontSize(val, settings.messageFontSize),
+    });
+  };
+
+  const updateChatWidth = (val: number) => {
+    onChange({
+      ...settings,
+      chatWidthPercent: clampChatWidthPercent(val, settings.chatWidthPercent),
     });
   };
 
@@ -484,6 +516,13 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
     const next = clampFontSize(parsed, settings.messageFontSize);
     updateMessageSize(next);
     setMsgDraft(String(next));
+  };
+
+  const commitChatWidthDraft = () => {
+    const parsed = parseInt(chatWidthDraft, 10);
+    const next = clampChatWidthPercent(parsed, settings.chatWidthPercent);
+    updateChatWidth(next);
+    setChatWidthDraft(String(next));
   };
 
   return (
@@ -1034,6 +1073,114 @@ export const FontSettingsMenu: React.FC<FontSettingsMenuProps> = ({
               <span>{MIN_FONT_SIZE} px</span>
               <span>32 px</span>
               <span>{MAX_FONT_SIZE} px</span>
+            </div>
+
+            {/* Ekip Sohbeti Stili (Klasik / WhatsApp Stili) */}
+            <div className="pt-2 border-t border-slate-800/90 space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                Ekip Sohbeti Stili
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, chatStyle: 'classic' })}
+                  className={`h-8 px-2 border flex items-center justify-center gap-1.5 text-[10.5px] font-black uppercase tracking-wide cursor-pointer transition-colors whitespace-nowrap ${
+                    settings.chatStyle === 'classic'
+                      ? 'bg-sky-500/25 border-sky-400 text-sky-200'
+                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                  <span>Klasik</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...settings, chatStyle: 'whatsapp' })}
+                  className={`h-8 px-2 border flex items-center justify-center gap-1.5 text-[10.5px] font-black uppercase tracking-wide cursor-pointer transition-colors whitespace-nowrap ${
+                    settings.chatStyle === 'whatsapp'
+                      ? 'bg-[#00A884]/25 border-[#00A884] text-[#5EEAD4]'
+                      : 'bg-slate-950 border-slate-700 text-slate-300 hover:text-white hover:border-slate-500'
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>WhatsApp Stili</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Ekip Sohbeti Genişliği (%) — 15% - 75% */}
+            <div className="pt-2 border-t border-slate-800/90 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="chat-width-range"
+                  className="flex items-center gap-1.5 text-[11px] font-black uppercase text-sky-300 tracking-wide"
+                >
+                  <MoveHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>Sohbet Ekranı Genişliği</span>
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => updateChatWidth(settings.chatWidthPercent - 5)}
+                    disabled={settings.chatWidthPercent <= MIN_CHAT_WIDTH_PCT}
+                    className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                    title="Daralt (-%5)"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="number"
+                    min={MIN_CHAT_WIDTH_PCT}
+                    max={MAX_CHAT_WIDTH_PCT}
+                    value={chatWidthDraft}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setChatWidthDraft(raw);
+                      const n = parseInt(raw, 10);
+                      if (
+                        !Number.isNaN(n) &&
+                        n >= MIN_CHAT_WIDTH_PCT &&
+                        n <= MAX_CHAT_WIDTH_PCT
+                      ) {
+                        updateChatWidth(n);
+                      }
+                    }}
+                    onBlur={commitChatWidthDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') commitChatWidthDraft();
+                    }}
+                    className="w-14 h-7 bg-slate-950 border border-sky-500/60 text-center font-mono text-xs font-black text-sky-300 focus:outline-none focus:border-sky-400"
+                    aria-label="Ekip Sohbeti Genişliği (%)"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateChatWidth(settings.chatWidthPercent + 5)}
+                    disabled={settings.chatWidthPercent >= MAX_CHAT_WIDTH_PCT}
+                    className="w-7 h-7 flex items-center justify-center bg-slate-950 hover:bg-slate-800 disabled:opacity-35 border border-slate-700 text-white cursor-pointer"
+                    title="Genişlet (+%5)"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="text-[10px] font-mono text-slate-400 ml-0.5">%</span>
+                </div>
+              </div>
+
+              <input
+                id="chat-width-range"
+                type="range"
+                min={MIN_CHAT_WIDTH_PCT}
+                max={MAX_CHAT_WIDTH_PCT}
+                step={1}
+                value={settings.chatWidthPercent}
+                onChange={(e) => updateChatWidth(Number(e.target.value))}
+                className="w-full accent-sky-400 cursor-pointer h-2 bg-slate-800"
+              />
+
+              <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+                <span>%{MIN_CHAT_WIDTH_PCT} (Dar)</span>
+                <span>%{isSecondScreen ? 45 : 22} (Varsayılan)</span>
+                <span>%{MAX_CHAT_WIDTH_PCT} (Geniş)</span>
+              </div>
             </div>
           </div>
         )}

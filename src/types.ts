@@ -97,6 +97,7 @@ export interface PlantSettings {
 export type ScreenMode = 'tumu' | 'arizalar' | 'ekip';
 export type SecondScreenLayout = 'auto' | 'horizontal' | 'vertical';
 export type OperatorCardStyle = 'row' | 'grid';
+export type ChatStyle = 'classic' | 'whatsapp';
 
 export interface ChatMessage {
   id: string;

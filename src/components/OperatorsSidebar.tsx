@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Wrench, Zap, Shield } from 'lucide-react';
-import { Ariza, BakimOp, ChatMessage, Operator, OperatorCardStyle } from '../types';
+import { Ariza, BakimOp, ChatMessage, ChatStyle, Operator, OperatorCardStyle } from '../types';
 import { getActiveTechnicians, getArizaStatusInfo, formatShortName } from '../utils/technicians';
 import { getJobTypeConfig, getJobTypeSortRank, JobTypeConfig } from '../utils/jobColors';
 import { parseFirestoreDate } from '../utils/date';
@@ -19,6 +19,8 @@ interface OperatorsSidebarProps {
   durationFontSize?: number;
   cardStyle?: OperatorCardStyle;
   messageFontSize?: number;
+  sidebarWidthPercent?: number;
+  chatStyle?: ChatStyle;
   backgroundColor?: string;
   panelBgColor?: string;
   panelTextColor?: string;
@@ -322,6 +324,8 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   durationFontSize,
   cardStyle = 'row',
   messageFontSize = 12,
+  sidebarWidthPercent,
+  chatStyle = 'classic',
   backgroundColor = '#020617',
   panelBgColor,
   panelTextColor,
@@ -849,7 +853,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
   const mekanikBusy = mekanikList.filter((o) => o.isBusy).length;
   const adminBusy = adminList.filter((o) => o.isBusy).length;
 
-  const sidebarStyle: React.CSSProperties = {
+  const sidebarStyle: React.CSSProperties & Record<string, string | number | undefined> = {
     '--op-active-fs': `${fontSize}px`,
     '--op-passive-fs': `${Math.max(9, Math.round(fontSize * (fullScreenMode ? 0.8 : 0.82)))}px`,
     '--op-machine-fs': `${Math.max(10, Math.round(fontSize * (fullScreenMode ? 1.15 : 0.98)))}px`,
@@ -862,8 +866,13 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
     color: effectiveText,
     ...(fullScreenMode
       ? {}
+      : sidebarWidthPercent !== undefined
+      ? {
+          width: `${Math.min(62, Math.max(15, sidebarWidthPercent))}vw`,
+          minWidth: '200px',
+        }
       : { width: `${Math.min(540, Math.max(190, Math.round(fontSize * 19)))}px` }),
-  } as React.CSSProperties;
+  };
 
   return (
     <aside
@@ -871,7 +880,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
       className={`${
         fullScreenMode
           ? 'w-full h-full flex-1 min-h-0 flex flex-col select-none overflow-hidden transition-colors duration-150'
-          : 'max-w-[44vw] shrink-0 border-r-2 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-150'
+          : 'max-w-[62vw] shrink-0 border-r-2 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-150'
       } ${lightBg ? 'border-black/25' : 'border-white/15'}`}
     >
       {/* Sol Panel Başlığı */}
@@ -1030,6 +1039,7 @@ export const OperatorsSidebar: React.FC<OperatorsSidebarProps> = ({
           panelBgColor={chatBgColor}
           cardBgColor={chatCardBgColor}
           textColor={chatTextColor}
+          chatStyle={chatStyle}
         />
       )}
 
